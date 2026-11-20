@@ -7,6 +7,7 @@ import { registerJoinRoom } from "./sockets/handlers/joinRoom.js";
 import { registerDisconnect } from "./sockets/handlers/disconnect.js";
 import { registerReady } from "./sockets/handlers/ready.js";
 import { registerTurns } from "./sockets/handlers/turns.js";
+import { registerMatching } from "./sockets/handlers/matching.js";
 import { logSocket } from "./sockets/log.js";
 import { createGameBoundary } from "./sockets/boundary.js";
 
@@ -24,6 +25,7 @@ export function createServer({ gameState = createGameState(), random = Math.rand
         registerJoinRoom(io, socket, gameState, run);
         registerReady(io, socket, gameState, run, random, prepareDeck);
         registerTurns(io, socket, gameState, run, random);
+        registerMatching(io, socket, gameState, run, random);
         registerDisconnect(io, socket, gameState, run);
 
         socket.onAny((eventName, ...args) => {

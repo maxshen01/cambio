@@ -3,14 +3,14 @@ import { DomainError } from './domainError.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef */
-/** @typedef {'won' | 'sameRankNoEffect' | 'wrong' | 'ineligible'} MatchOutcome */
+/** @typedef {import('../../../shared/protocol.js').Match['outcome']} MatchOutcome */
 /** @typedef {{ flip: HandSlotRef & { faceUp: true, cardId: number },
  * result: { target: HandSlotRef, whoFlipped: string, outcome: MatchOutcome } }} MatchDecision */
 
 /** Validate first, consume exactly one allowance, and decide against the current top.
  * Capture the authorized flip before removing a winner; matched cards leave circulation.
- * This decision primitive does not apply penalties or create a pending gift. A later
- * settlement action must finish those effects before exposing matching over sockets.
+ * This decision primitive does not apply penalties or create a pending gift.
+ * matchSettlement.js owns the complete action and its mandatory additions.
  * @param {GameState} state @param {string} id @param {unknown} payload
  * @returns {MatchDecision}
  */
