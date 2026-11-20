@@ -23,6 +23,7 @@ export function requireTurnPlayer(state, id) {
 export function finishTurn(state, player, discarded, random) {
   state.discardPile.cards.push(discarded);
   state.discardPile.topMatchStatus = 'eligible';
+  state.matchAttemptedBy.clear();
   clearDrawnCard(player);
   state.pendingPower = null;
   refillDeck(state, random);

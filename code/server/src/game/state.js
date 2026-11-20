@@ -13,6 +13,7 @@ export function createGameState() {
     turnStep: null,
     pendingPower: null,
     pendingMatch: null,
+    matchAttemptedBy: new Set(),
     phase: 'deal',
     cambioCalledBy: null,
     finalMatchGraceDeadline: null,

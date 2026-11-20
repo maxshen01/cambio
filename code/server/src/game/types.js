@@ -33,6 +33,7 @@
  * @property {'awaitingDraw' | 'awaitingDrawnCardResolution' | 'resolvingPower' | null} turnStep
  * @property {PendingPower | null} pendingPower Power identity and stage exist together during resolution.
  * @property {{ matcherPlayerId: string, recipientPlayerId: string, stage: 'awaitingGift' } | null} pendingMatch
+ * @property {Set<string>} matchAttemptedBy Server-only accepted attempts since the most recent discard.
  * @property {'deal' | 'active' | 'finalRound' | 'roundOver' | 'gameAborted'} phase
  * @property {string | null} cambioCalledBy
  * @property {number | null} finalMatchGraceDeadline
