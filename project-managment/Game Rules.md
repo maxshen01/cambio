@@ -23,7 +23,7 @@ These rules describe the intended game. See the [root README](../README.md) for 
 - The player has unlimited time to look and decide what to do with the card.
 - If the player took from the deck, the player must either discard this card or replace one of their facedown cards, and discard that card.
 - The player can choose to swap their drawn card with one of their facedown cards. This facedown card is then moved to the discard pile, face up.
-- If the player takes from the discard pile, they must replace one of their facedown cards and discard it.
+- If the player takes from the discard pile with at least one hand card, they must replace one of their facedown cards and discard it. With an empty hand, the drawn card goes directly into slot 1 facedown and the turn ends immediately. No card is discarded, no power activates and match attempts are preserved.
 - Drawing a deck card with a power immediately offers use or skip while own-hand replacement remains available. Choosing Use or clicking the held card commits to resolution and reveals it to all seated players before target selection. Activation alone does not apply the effect or advance the turn. Skipping before activation leaves the card private until discard; skipping during target selection leaves it public until discard. The held card is automatically discarded when the power completes or is skipped. Matching is unavailable throughout power resolution, including between a black queen/king peek and its subsequent swap or skip.
 - Once a card is swapped with one of the facedown cards, it loses its power.
 

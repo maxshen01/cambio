@@ -26,12 +26,18 @@ Manual scenarios below require human validation; non-browser checks do not estab
 - **Expected:** The drawer alone receives the deck-drawn face; all four receive the pending card in the single shared area. A second draw is rejected privately with `DRAW_NOT_AVAILABLE` and no changes. Discard-pile update precedes exactly one turn advancement; the new top is eligible, pending card/source/reveal state clears, and the shared area empties.
 - **Contract:** [Turn and draw](Events%20Contract.md#turn--draw-events) and [resolve drawn card](Events%20Contract.md#resolve-drawn-card-events).
 
-### IT-03 — Public discard draw must be swapped
+### IT-03 — Public discard draw with an occupied hand
 
-- **Start:** An active turn awaiting a draw, with a known discard top and at least one older discard card.
+- **Start:** An active turn awaiting a draw with at least one hand card, a known discard top and at least one older discard card.
 - **Actions:** The turn holder draws from discard, tries `discardDrawnCard`, then swaps the drawn card into one of their occupied hand slots.
 - **Expected:** All four receive the public draw before the older-top pile update; the pending shared card survives that update. The exposed older top is ineligible. Direct discard is rejected privately with `MUST_SWAP_DISCARD_DRAW`, leaving the draw pending. A valid drawn swap precedes the displaced-card pile update and turn change. The replacement is facedown, the displaced card becomes eligible, pending display clears, and neither card activates a power.
 - **Contract:** [Turn and draw](Events%20Contract.md#turn--draw-events) and [resolve drawn card](Events%20Contract.md#resolve-drawn-card-events).
+
+### IT-03a - Discard pickup after a final self-match
+
+- **Actions**: Match the turn holder's last card against the discard, then immediately draw it back from discard.
+- **Expected**: All four clients receive `cardDrawn` with `placedHandSlotId: 1`, `discardPileUpdated` and one `turnChanged`. Slot 1 holds the same card facedown. No swap, new discard, pending card or power occurs. The older top is exposed and attempts remain consumed. The next player can draw.
+- **Variation**: Drawing the sole discard with an empty hand leaves the pile empty and passes play normally.
 
 ### IT-04 — Peek power remains private until Done
 

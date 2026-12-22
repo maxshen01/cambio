@@ -27,6 +27,13 @@ export function finishTurn(state, player, discarded, random) {
   clearDrawnCard(player);
   state.pendingPower = null;
   refillDeck(state, random);
+  advanceTurn(state, player);
+}
+
+/** Pass play without changing the pile or match allowances.
+ * @param {GameState} state @param {import('../types.js').Player} player
+ */
+export function advanceTurn(state, player) {
   state.turn = nextPlayerInSeatOrder(state.players, player.id).id;
   state.turnStep = 'awaitingDraw';
 }

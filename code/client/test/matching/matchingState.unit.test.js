@@ -14,6 +14,22 @@ const penalty = (target = ref('p1', 5)) => ({ type: 'penaltyCardReceived', notic
 const request = (action = 'attemptMatch', target = ref()) => ({ type: 'gameplayRequested', request: { action, target } });
 function active() { return { ...powerClientState(), drawnCard: null }; }
 
+it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing match attempts', playerId => {
+  const target = ref(playerId);
+  let state = { ...active(), turnPlayerId: playerId, discardTop: { cardId: 18 },
+    cards: cards.filter(card => card.playerId !== playerId || card.handSlotId === 1) };
+  state = reduce(reduce(state, flip(target)), result('won', playerId, target));
+  if (playerId === 'p1') state = reduce(state, { type: 'gameplayRequested', request: { action: 'drawCard', source: 'discard' } });
+  state = reduce(state, { type: 'drawnCardReceived', card: {
+    playerId, source: 'discard', faceUp: true, cardId: 5, placedHandSlotId: 1,
+  } });
+  expect(state.cards.filter(card => card.playerId === playerId)).toEqual([{ ...target, faceUp: false }]);
+  expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, gameplayRequest: null, turnPending: false });
+  expect(selectGameClient(state).permissions).toMatchObject({ canDraw: false, canReplace: false });
+  state = reduce(state, { type: 'discardPileReceived', top: { cardId: 18 } });
+  expect(state).toMatchObject({ matchAttempted: playerId === 'p1', discardTop: { cardId: 18 }, movement: null });
+});
+
 it.each(['won', 'wrong', 'sameRankNoEffect', 'ineligible'])('%s consumes only the matching player allowance and preserves the pending card/source', outcome => {
   const before = { ...powerClientState('p2'), discardTop: { cardId: outcome === 'wrong' ? 4 : 18 } };
   const state = reduce(reduce(before, flip()), result(outcome, 'p2'));

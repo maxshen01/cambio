@@ -20,6 +20,39 @@ function penalty(room, player, handSlotId) {
   return { event: 'penaltyCardDrawn', payload: { target, card: { ...target, faceUp: false } } };
 }
 
+test('a final self-match followed by a discard pickup restores one card and passes the turn', async t => {
+  const room = await matchRoom(t);
+  const state = room.gameState;
+  const [player, next] = state.players;
+  state.deck.cards.unshift(...player.hand.splice(1).map(slot => slot.card));
+  const card = player.hand[0].card;
+  const older = state.discardPile.cards.at(-1);
+  await sendMatchAction(room, 0, 'attemptMatch', matchTarget(room, 0));
+  assert.equal(player.hand.length, 0);
+  assert.equal(state.turn, player.id);
+  assert.equal(state.discardPile.cards.at(-1), card);
+  room.clear();
+  await sendMatchAction(room, 0, 'drawCard', { source: 'discard' });
+  assert.equal(player.hand.length, 1);
+  assert.equal(player.hand[0].card, card);
+  assert.equal(player.hand[0].handSlotId, 1);
+  assert.equal(player.drawnCard, null);
+  assert.equal(player.drawnFrom, null);
+  assert.equal(state.pendingPower, null);
+  assert.equal(state.discardPile.cards.at(-1), older);
+  assert.equal(state.discardPile.topMatchStatus, 'exposed');
+  assert.deepEqual([...state.matchAttemptedBy], [player.id]);
+  assert.equal(state.turn, next.id);
+  assert.equal(state.turnStep, 'awaitingDraw');
+  expectPublic(room, [
+    { event: 'cardDrawn', payload: { playerId: player.id, source: 'discard', faceUp: true, cardId: card.cardId, placedHandSlotId: 1 } },
+    { event: 'discardPileUpdated', payload: { top: { cardId: older.cardId } } },
+    { event: 'turnChanged', payload: { playerId: next.id } },
+  ]);
+  await sendMatchAction(room, 1, 'drawCard', { source: 'deck' });
+  assert.ok(next.drawnCard);
+});
+
 async function freshDiscard(room) {
   const state = room.gameState;
   const index = state.deck.cards.findIndex(card => card.cardId === state.discardPile.cards.at(-1).cardId);

@@ -18,6 +18,7 @@
  * @property {import('../../../shared/protocol.js').CardDrawnNotice | null} drawnCard
  * @property {import('../../../shared/protocol.js').DiscardView | null} discardTop
  * @property {boolean} turnPending A gameplay request is awaiting its response or completion.
+ * @property {boolean} awaitingExposedTop Automatic pickup completed before its pile update.
  * @property {boolean} awaitingTurn Resolution arrived; wait for turnChanged before enabling actions.
  * @property {boolean} resolvingPower Public resolution interval, including before the private prompt.
  * @property {PowerPrompt | null} powerPrompt Owner-only offer before activation, then choices during resolution.
@@ -81,6 +82,7 @@ export function initialGameClientState(connected) {
     joinPending: false,
     readyPending: false,
     turnPending: false,
+    awaitingExposedTop: false,
     awaitingTurn: false,
     resolvingPower: false,
     powerPrompt: null,

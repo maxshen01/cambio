@@ -90,6 +90,39 @@ test('discard draws retry low-deck refill while preserving the exposed top and p
   }
 });
 
+test('empty-hand pickups conserve cards, skip powers and wrap seats even during refill', () => {
+  for (const count of [1, 4]) {
+    const state = activeGame();
+    const player = state.players.find(player => player.id === 'p4');
+    state.turn = player.id;
+    player.hand = [];
+    const [power] = state.deck.cards.splice(state.deck.cards.findIndex(card => card.power), 1);
+    state.discardPile.cards = [...state.deck.cards.splice(0, count - 1), power];
+    state.deck.cards = state.deck.cards.slice(-2);
+    const originals = allCards(state);
+    drawCard(state, player.id, { source: 'discard' }, () => 0);
+    assert.deepEqual(player.hand, [{ handSlotId: 1, card: power }]);
+    assert.ok(power.power);
+    assert.equal(state.pendingPower, null);
+    assert.equal(state.turn, 'p1');
+    assert.equal(state.deck.cards.length, count === 1 ? 2 : 3);
+    assert.equal(state.discardPile.topMatchStatus, count === 1 ? null : 'exposed');
+    assert.equal(allCards(state).length, originals.length);
+    assert.deepEqual(new Set(allCards(state)), new Set(originals));
+  }
+});
+
+test('an empty hand still permits a pending deck draw and rejects an empty discard', () => {
+  const state = activeGame();
+  state.players[0].hand = [];
+  reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DISCARD_EMPTY');
+  const card = state.deck.cards.at(-1);
+  drawCard(state, 'p1', { source: 'deck' });
+  assert.equal(state.players[0].drawnCard, card);
+  assert.equal(state.players[0].hand.length, 0);
+  assert.equal(state.turnStep, 'awaitingDrawnCardResolution');
+});
+
 test('each discard-drawn power replaces without activation or metadata changes', () => {
   for (const power of ['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap']) {
     const state = activeGame();

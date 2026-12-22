@@ -10,10 +10,10 @@ import { CARD_IMAGES, CARD_BACK_IMAGE } from '../../../shared/cardCatalog.js';
 
 const players = [1, 2, 3, 4].map(seatId => ({ playerId: `p${seatId}`, seatId, displayName: `Player ${seatId}`, isReady: true, connected: true }));
 const cards = players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({ playerId: player.playerId, handSlotId, faceUp: false })));
-function activate(socket) {
+function activate(socket, openingCards = cards) {
   socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
   socket.receive('playerJoined', { players });
-  socket.receive('dealComplete', { cards });
+  socket.receive('dealComplete', { cards: openingCards });
   socket.receive('turnChanged', { playerId: 'p1' });
 }
 function hook() {
@@ -164,6 +164,34 @@ it('retains authorized opponent faces, keeps discard updates separate, and clean
   unmount();
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   act(() => late[2]({ kind: 'drawn', target: { playerId: 'p1', handSlotId: 1 } }));
+});
+
+it('draws into an empty hand without showing a pending card or asking for a swap', async () => {
+  const socket = new FakeSocket();
+  render(<App socket={socket} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox'), 'Player 1');
+  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  act(() => {
+    activate(socket, cards.filter(card => card.playerId !== 'p1'));
+    socket.receive('discardPileUpdated', { top: { cardId: 7 } });
+    socket.receive('turnChanged', { playerId: 'p1' });
+  });
+  const discard = await screen.findByRole('button', { name: 'Draw from discard' });
+  expect(discard).toBeEnabled();
+  await user.click(discard);
+  expect(socket.emissions.at(-1)).toMatchObject({ event: 'drawCard', payload: { source: 'discard' } });
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, placedHandSlotId: 1 }));
+  expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Replace slot/ })).not.toBeInTheDocument();
+  expect(discard).toBeDisabled();
+  act(() => {
+    socket.receive('discardPileUpdated', { top: null });
+    socket.receive('turnChanged', { playerId: 'p2' });
+  });
+  const own = within(screen.getByRole('listitem', { name: 'Seat 1' }));
+  expect(own.getByRole('img', { name: 'Slot 1, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
+  expect(screen.getByRole('listitem', { name: 'Seat 2' })).toHaveAttribute('aria-current', 'true');
 });
 
 it('draws from discard with the keyboard, reports rejection without changing the board, and allows replacement only', async () => {

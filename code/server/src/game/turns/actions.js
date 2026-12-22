@@ -1,13 +1,15 @@
 // Deck/discard draws and resolution, including entry into all card powers.
-import { requireTurnPlayer, finishTurn } from './lifecycle.js';
+import { requireTurnPlayer, finishTurn, advanceTurn } from './lifecycle.js';
+import { addToHand } from '../handAdditions.js';
 import { startPowerResolution } from './powers.js';
 import { DomainError } from '../domainError.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
 
-/** Draw exactly once from the chosen pile, retaining ownership outside the hand.
+/** Only a discard pickup with no replacement target resolves during the draw.
  * @param {GameState} state @param {string} id @param {unknown} payload
  * @param {() => number} [random]
+ * @returns {{ kind: 'pending', player: import('../types.js').Player } | { kind: 'placed', slot: import('../types.js').HandSlot }}
  */
 export function drawCard(state, id, payload, random = Math.random) {
   const player = requireTurnPlayer(state, id);
@@ -26,10 +28,16 @@ export function drawCard(state, id, payload, random = Math.random) {
     source === 'deck' ? 'The deck is empty.' : 'The discard pile is empty.');
   pile.pop();
   if (source === 'discard') state.discardPile.topMatchStatus = pile.length ? 'exposed' : null;
+  if (source === 'discard' && player.hand.length === 0) {
+    const slot = addToHand(player, card);
+    refillDeck(state, random);
+    advanceTurn(state, player);
+    return { kind: 'placed', slot };
+  }
   Object.assign(player, { drawnCard: card, drawnFrom: source, drawnCardRevealed: false });
   state.turnStep = 'awaitingDrawnCardResolution';
   refillDeck(state, random);
-  return player;
+  return { kind: 'pending', player };
 }
 
 /** Validate a resolution while leaving rejected requests completely unchanged.

@@ -31,6 +31,7 @@ export function applyDeal(state, cards) {
   return {
     ...state,
     stage: 'memorization',
+    awaitingExposedTop: false,
     ...clearedMatchingState(),
     ...clearedPowerState(),
     players: state.players.map(player => ({ ...player, isReady: false })),
@@ -80,6 +81,7 @@ export function beginTurn(state, playerId) {
   return {
     ...state,
     stage: 'active',
+    awaitingExposedTop: false,
     ...clearedPowerState(),
     turnPlayerId: playerId,
     cards: hideHandCards(state.cards),
@@ -100,6 +102,20 @@ export function beginTurn(state, playerId) {
 export function receiveDrawnCard(state, card) {
   if (state.connection !== 'connected' || state.stage !== 'active' || card.playerId !== state.turnPlayerId
     || state.resolvingPower) return state;
+  if (card.placedHandSlotId !== undefined) {
+    const target = { playerId: card.playerId, handSlotId: card.placedHandSlotId };
+    return {
+      ...state,
+      cards: [...state.cards, { ...target, faceUp: false }],
+      matchFlips: withoutSlotFlips(state, [target]),
+      drawnCard: null,
+      turnPending: false,
+      awaitingTurn: true,
+      awaitingExposedTop: true,
+      movement: null,
+      error: null,
+    };
+  }
   const drawnCard = card.faceUp
     ? { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (true), cardId: card.cardId }
     : { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (false) };
@@ -121,8 +137,8 @@ export function receiveDrawnCard(state, card) {
  */
 export function resolveDiscard(state, top) {
   if (state.connection !== 'connected' || state.stage !== 'active') return state;
-  if (state.drawnCard?.source === 'discard') {
-    return { ...state, discardTop: top ? { cardId: top.cardId } : null };
+  if (state.drawnCard?.source === 'discard' || state.awaitingExposedTop) {
+    return { ...state, awaitingExposedTop: false, discardTop: top ? { cardId: top.cardId } : null };
   }
   return {
     ...state,
@@ -186,6 +202,7 @@ export function returnToLobby(state, players) {
     ...state,
     players,
     stage: 'lobby',
+    awaitingExposedTop: false,
     ...clearedMatchingState(),
     ...clearedPowerState(),
     cards: [],

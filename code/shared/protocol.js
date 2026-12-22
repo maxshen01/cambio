@@ -19,7 +19,8 @@
  * @typedef {1 | 2 | 3 | 4 | 5 | 6 | 7 | 8} HandSlotId
  * @typedef {{ playerId: string, handSlotId: HandSlotId } & ({ faceUp: true, cardId: number } | { faceUp: false, cardId?: never })} CardView
  * @typedef {{ playerId: string } & ({ faceUp: true, cardId: number } | { faceUp: false, cardId?: never })} DrawnCardView
- * @typedef {DrawnCardView & { source: 'deck' | 'discard' }} CardDrawnNotice
+ * @typedef {(DrawnCardView & { source: 'deck' | 'discard', placedHandSlotId?: never }) |
+ *   { playerId: string, source: 'discard', faceUp: true, cardId: number, placedHandSlotId: HandSlotId }} CardDrawnNotice
  * @typedef {{ cards: CardView[] }} DealComplete
  * @typedef {{ peekTarget: HandSlotRef } | { peekTargets: HandSlotRef[] } | PlayerSwap} ChoosePowerTargetsRequest
  * @typedef {{ playerId: string }} PowerResolutionStarted

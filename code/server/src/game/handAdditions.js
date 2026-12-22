@@ -33,7 +33,7 @@ function preparePenalty(state, recipient, additions) {
 }
 
 /** @param {Player} player @param {import('./types.js').Card} card @returns {HandSlot} */
-function addToHand(player, card) {
+export function addToHand(player, card) {
   const handSlotId = lowestVacantSlot(player);
   if (handSlotId === null) throw new Error('No vacant slot after addition preflight');
   const slot = { handSlotId, card };

@@ -68,12 +68,12 @@ Hand slot IDs are per player and range from `1` to `8`; [HandSlot semantics](Gam
 **CardDrawnNotice** — a `DrawnCardView` plus the authoritative draw source, used only by `cardDrawn`:
 
 ```js
-{ playerId: string, source: "deck" | "discard", faceUp: bool, cardId?: int }
+{ playerId: string, source: "deck" | "discard", faceUp: bool, cardId?: int, placedHandSlotId?: HandSlotId }
 ```
 
-`source` is required for every recipient, including facedown deck views. It comes from the server's pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
+`source` is required for every recipient, including facedown deck views. For a discard draw into an empty hand, all players receive `source: "discard"`, `faceUp: true`, `cardId` and `placedHandSlotId: 1`. Display only a facedown card in that slot and clear any temporary reveal there. All other draws omit `placedHandSlotId` and take their source from the pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
 
-The view represents one owned pending card, separate from every hand. [Game Rules](Game%20Rules.md#turns-and-draw-resolution) defines owner-only resolution and privacy; the [UI Rules](designs/UI%20Rules.md#board-and-cards) define shared placement and empty-state presentation. Retain this view throughout power resolution. Clear it on swap, completed discard, reset/empty snapshot, or local connection loss. A pile update after a discard draw must retain it.
+Without `placedHandSlotId`, the view represents one owned pending card, separate from every hand. [Game Rules](Game%20Rules.md#turns-and-draw-resolution) defines owner-only resolution and privacy; the [UI Rules](designs/UI%20Rules.md#board-and-cards) define shared placement and empty-state presentation. Retain this view throughout power resolution. Clear it on swap, completed discard, reset/empty snapshot, or local connection loss. A pile update after a discard draw must retain it.
 
 **PlayerSwap** — two hand positions exchanged after server validation:
 
@@ -385,8 +385,8 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | The current turn holder chooses the facedown deck or the visible discard top. |
 | Payload | `{ source: "deck" \| "discard" }` |
 | Preconditions | The sender is seated and holds the current turn during `"active"` or `"finalRound"`. The turn is awaiting its one draw, with no drawn card or other action pending. The chosen source contains a card; the discard source is unavailable while the pile is empty, including on the first turn. |
-| Server effects | Remove exactly one card from the chosen source, set the sender's `drawnCard` and `drawnFrom`, reset `drawnCardRevealed` to false, and set `turnStep` to `"awaitingDrawnCardResolution"`. Drawing the discard top sets `discardPile.topMatchStatus` to `"exposed"` for the newly exposed older card, or null for an empty pile. Apply the [deck-refill rule](Game%20Rules.md#setup-and-memorization), including its low-deck retry condition. A rejected request changes no state. |
-| Resulting events | Send recipient-specific `cardDrawn` to all seated players. For a powered deck draw, then send owner-only `powerAvailable` without starting resolution. For a discard draw, send `discardPileUpdated` with the older top or `null`. A deck draw sends no pile update; refill has no separate event. |
+| Server effects | Remove exactly one card from the chosen source. For a discard pickup into an empty hand, add it facedown to slot 1 and advance once without discarding or offering a power. Otherwise set the sender's `drawnCard` and `drawnFrom`, reset `drawnCardRevealed` to false, and set `turnStep` to `"awaitingDrawnCardResolution"`. Drawing the discard top sets `discardPile.topMatchStatus` to `"exposed"` for the newly exposed older card, or null for an empty pile. Apply the [deck-refill rule](Game%20Rules.md#setup-and-memorization), including its low-deck retry condition. A rejected request changes no state. |
+| Resulting events | Send recipient-specific `cardDrawn` to all seated players. For a powered deck draw, then send owner-only `powerAvailable` without starting resolution. For a discard draw, send `discardPileUpdated` with the older top or `null`. For automatic placement, then send `turnChanged`. A deck draw sends no pile update; refill has no separate event. |
 | Ack | None. |
 | Errors | `NOT_IN_ROOM` for an unseated sender; `INVALID_DRAW_SOURCE` for an unknown source; `DRAW_NOT_AVAILABLE` outside play, after this turn's draw, or while another action is unresolved; `NOT_YOUR_TURN` for a different seated player; `DISCARD_EMPTY` or `DECK_EMPTY` if the chosen source has no card, via `error` (Server to Player). |
 
@@ -397,9 +397,9 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Server to All) |
 | Trigger | A `drawCard` request succeeds. |
 | Payload | A `CardDrawnNotice` with `playerId` equal to the drawer, required `source: "deck" \| "discard"`, and no `handSlotId`. Source is the same for every recipient. For a deck draw, the drawer receives `faceUp: true` and `cardId`; all other players receive `faceUp: false` without `cardId`. For a discard draw, every player receives `faceUp: true` and `cardId`. |
-| Preconditions | The server has removed one card from the chosen source and stored it as the drawer's pending card. |
-| Server effects | None; `drawCard` already changed the piles and pending draw. |
-| Resulting events | Clients show the card in the shared drawn-card area centered below the deck and discard piles until it is resolved. After a discard draw, `discardPileUpdated` follows to show the new top or `null` while retaining the pending card in the shared area; after a deck draw, no pile update follows. |
+| Preconditions | The server has removed one card from the chosen source and either placed it in the empty hand or stored it as the drawer's pending card. |
+| Server effects | None; `drawCard` already resolved the pickup or created a pending draw. |
+| Resulting events | For automatic placement, clients add the facedown hand card and keep the shared area empty through the pile update and turn change. For pending draws, clients show the card in the shared drawn-card area centered below the deck and discard piles until it is resolved. After a pending discard draw, `discardPileUpdated` follows to show the new top or `null` while retaining the pending card in the shared area; after a deck draw, no pile update follows. |
 | Ack | None. |
 | Errors | None. |
 
@@ -440,7 +440,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Payload | `{ top: DiscardView \| null }`; `null` when the pile becomes empty. No buried cards or pile count are included. |
 | Preconditions | The server has already changed the discard pile. |
 | Server effects | None; the action that changed the pile sets its server-only `topMatchStatus`. An exposed older top cannot win a match; a new discard is eligible until its first correct match. The action clears `matchAttemptedBy` only for an ordinary turn discard. Exposed tops and winning matches preserve attempts. |
-| Resulting events | Clients replace the displayed discard top and reset local attempt allowances only when a new card is discarded, even if its face ID equals the previous top. A pile update following `cardDrawn` with `source: "discard"` exposes an older top or empties the pile and preserves allowances; distinguish these ordered event flows rather than comparing face IDs. After a discard draw, this follows `cardDrawn` and retains the shared drawn-card display; after a drawn-card swap, it follows `cardSwapped`, which has cleared that display. A completed non-power discard clears the shared drawn-card display. After a power is completed or skipped, this update follows any power result: clients clear the held drawn-card display and end the public matching block before turn advancement. |
+| Resulting events | Clients replace the displayed discard top and reset local attempt allowances only when a new card is discarded, even if its face ID equals the previous top. A pile update following `cardDrawn` with `source: "discard"` exposes an older top or empties the pile and preserves allowances; distinguish these ordered event flows rather than comparing face IDs. After a discard draw, this follows `cardDrawn` and leaves the shared area unchanged, empty for automatic placement or occupied for a pending draw; after a drawn-card swap, it follows `cardSwapped`, which has cleared that display. A completed non-power discard clears the shared drawn-card display. After a power is completed or skipped, this update follows any power result: clients clear the held drawn-card display and end the public matching block before turn advancement. |
 | Ack | None. |
 | Errors | None. |
 

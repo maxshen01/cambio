@@ -22,7 +22,22 @@ import { logSocket } from "../log.js";
 export function registerTurns(io, socket, state, run, random = Math.random) {
     socket.on("drawCard", (payload) =>
         run(socket, "drawCard", () => {
-            const player = drawCard(state, socket.id, payload, random);
+            const result = drawCard(state, socket.id, payload, random);
+            if (result.kind === "placed") {
+                io.to(PLAYER_ROOM).emit("cardDrawn", {
+                    playerId: socket.id,
+                    source: "discard",
+                    faceUp: true,
+                    cardId: result.slot.card.cardId,
+                    placedHandSlotId: result.slot.handSlotId,
+                });
+                publishResolution();
+                logSocket("info", socket.id, "drawCard", "accepted", {
+                    source: "discard", handSlotId: result.slot.handSlotId,
+                });
+                return;
+            }
+            const { player } = result;
             for (const recipient of state.players) {
                 io.sockets.sockets
                     .get(recipient.id)
