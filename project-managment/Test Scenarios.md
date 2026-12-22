@@ -112,6 +112,13 @@ Manual scenarios below require human validation; non-browser checks do not estab
 - With a known jack, activate and pause before target submission: all four see the jack, hands and turn remain unchanged, and matching stays blocked. An invalid pair leaves selection available; a valid `choosePowerTargets` pair produces swap, discard update, then turn advancement without another reveal.
 - **Contract:** [Power events](Events%20Contract.md#power-events).
 
+### In-game advice
+
+- Compare all four boards during a power offer, target selection, peek and optional swap. Only the owner sees the current instruction. Done works without an instruction. A mandatory gift names its recipient once and hides power actions until settlement.
+- Trigger an invalid gift or power choice. Confirm the action remains usable with its instruction and one alert. Verify the alert clears on recovery or after six seconds. Check focus and the accessible description of the power controls.
+- Attempt a wrong match, a late same-rank match and a match against an exposed discard. Only the attempting player sees the explanation. The seat marker expires after one second and feedback after three. Successful matches have no result message.
+- Check the bottom-left panel and the narrow layout below the board. Verify that notices do not cover cards or actions, suppressed messages never replay, and leaving play clears the panel.
+
 ## Unit-test coverage
 
 Use focused unit tests for power target rules/stages; scoring values, tie breaks, and joint winners; deck refill/shuffle placement; lowest-vacant-slot allocation and the eight-card limit; printed-rank matching/eligibility and one accepted attempt per player per discard for all four outcomes; and boundaries such as missing penalty cards, overflow, invalid actions, and exact grace-deadline comparison. Integration scenarios check representative sequences rather than every rule combination.

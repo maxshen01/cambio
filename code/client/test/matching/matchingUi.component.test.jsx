@@ -87,7 +87,8 @@ it('activated power selection takes priority over matching and replacement', asy
 it('mandatory gifts focus owned choices, guard submission, and recover without a Skip', async () => {
   const { socket } = await board();
   act(() => receiveMatch(socket, 'won', 'p1', ref(), true));
-  expect(screen.getByRole('region', { name: 'Mandatory gift' })).toHaveTextContent('Choose one of your cards to give to Player 2');
+  expect(screen.getByLabelText('Game advice')).toHaveTextContent('Choose one of your cards to give to Player 2');
+  expect(screen.getAllByText(/give .*Player 2/i)).toHaveLength(1);
   expect(screen.queryByRole('button', { name: /Don't use|Skip|^Use$|^Match$/ })).not.toBeInTheDocument();
   const first = seat(1).getByRole('button', { name: 'Give slot 1' });
   expect(first).toHaveFocus();
@@ -96,6 +97,8 @@ it('mandatory gifts focus owned choices, guard submission, and recover without a
   expect(requests(socket).map(item => item.event)).toEqual(['chooseCardToGive']);
   expect(first.closest('[data-slot]')).toHaveClass('setup-hand__slot--selected');
   act(() => socket.receive('error', { code: 'INVALID_GIFT_TARGET', message: 'Choose a different gift.' }));
+  expect(screen.getByLabelText('Game advice')).toHaveTextContent('Give a card');
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose a different gift.');
   expect(first).toBeEnabled(); expect(first).toHaveFocus();
   expect(first.closest('[data-slot]')).not.toHaveClass('setup-hand__slot--selected');
   fireEvent.click(seat(1).getByRole('button', { name: 'Give slot 2' }));
@@ -103,7 +106,7 @@ it('mandatory gifts focus owned choices, guard submission, and recover without a
     socket.receive('cardGiven', { from: ref('p1', 2), to: ref(), card: { ...ref(), faceUp: false } });
     socket.receive('penaltyCardDrawn', { target: ref('p2', 5), card: { ...ref('p2', 5), faceUp: false } });
   });
-  expect(screen.queryByRole('region', { name: 'Mandatory gift' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Give a card')).not.toBeInTheDocument();
   expect(seat(1).queryByRole('img', { name: /Slot 2/ })).not.toBeInTheDocument();
   expect(seat(2).getByRole('img', { name: 'Slot 1, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
 });
@@ -112,7 +115,7 @@ it('another player sees public flips/results without gift controls and retains a
   const { socket } = await board('p4');
   act(() => receiveMatch(socket, 'won', 'p1', ref(), true));
   expect(await seat(2).findByRole('img', { name: 'Matched slot 1, face up' })).toHaveAttribute('src', CARD_IMAGES[5]);
-  expect(screen.queryByRole('region', { name: 'Mandatory gift' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Give slot/ })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Draw from deck' })).toBeDisabled();
   fireEvent.click(seat(4).getByRole('button', { name: 'Match slot 2' }));
@@ -129,14 +132,14 @@ it('expires wrong flips without restoring allowance and keeps result text readab
   });
   expect(seat(2).getByRole('img', { name: 'Slot 1, face up' })).toHaveAttribute('src', CARD_IMAGES[5]);
   expect(screen.getByRole('listitem', { name: 'Seat 1' })).toHaveClass('setup-player--flipped');
-  expect(screen.getByLabelText('Game feedback')).toHaveTextContent('Player 1');
+  expect(within(screen.getByLabelText('Game advice')).getByRole('status')).toHaveTextContent('Incorrect match');
   act(() => vi.advanceTimersByTime(1000));
   expect(seat(2).getByRole('img', { name: 'Slot 1, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
   expect(screen.getByRole('listitem', { name: 'Seat 1' })).not.toHaveClass('setup-player--flipped');
-  expect(screen.getByLabelText('Game feedback')).toHaveTextContent('incorrect');
+  expect(screen.getByLabelText('Game advice')).toHaveTextContent('Incorrect match');
   expect(seat(2).getByRole('button', { name: 'Match slot 1' })).toBeDisabled();
-  act(() => vi.advanceTimersByTime(5000));
-  expect(screen.queryByLabelText('Game feedback')).not.toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(2000));
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
 });
 
 it('an accepted removal and later facedown slot reuse are not delayed or reversed by old flip animations', async () => {
@@ -171,23 +174,24 @@ it('supports keyboard matching and mandatory gifts, with readable private hand-l
   await user.keyboard('{Enter}');
   expect(requests(socket)[1].event).toBe('chooseCardToGive');
   act(() => socket.receive('handLimitWarning', { cardCount: 8, maxCards: 8 }));
-  expect(screen.getByRole('alert')).toHaveTextContent('eight cards');
-  expect(screen.getByRole('alert')).toHaveTextContent('abort');
+  expect(screen.getByRole('alert')).toHaveTextContent('8 cards');
+  expect(screen.getByRole('alert')).toHaveTextContent('end the game');
 });
 
 it.each(['abort', 'deal', 'loss'])('clears matching instructions, faces, and feedback on %s and ignores later timer completions', async boundary => {
   const { socket } = await board();
   vi.useFakeTimers();
   act(() => receiveMatch(socket, 'won', 'p1', ref(), true));
-  expect(screen.getByRole('region', { name: 'Mandatory gift' })).toBeInTheDocument();
+  expect(screen.getByText('Give a card')).toBeInTheDocument();
+  act(() => socket.receive('handLimitWarning', { cardCount: 8, maxCards: 8 }));
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
     else if (boundary === 'deal') socket.receive('dealComplete', { cards });
     else socket.disconnect();
   });
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   act(() => vi.advanceTimersByTime(7000));
-  expect(screen.queryByRole('region', { name: 'Mandatory gift' })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Game feedback')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   if (boundary === 'deal') expect(screen.getAllByRole('img', { name: /Slot .*face down/ })).toHaveLength(16);
   else expect(screen.queryByRole('img')).not.toBeInTheDocument();
 });

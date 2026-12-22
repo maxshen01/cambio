@@ -1,5 +1,6 @@
 // Composes the memorization and playing board, artwork gate, and event-driven animations.
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import { BoardAdvice } from '../advice/AdvicePanel.jsx';
 import { PlayerHand } from './PlayerHand.jsx';
 import { CardPiles } from './CardPiles.jsx';
 import { GameControls } from './GameControls.jsx';
@@ -35,14 +36,18 @@ import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
  * movement: import('../game/gameClientState.js').GameClientState['movement'],
  * power?: BoardPower,
  * matching?: BoardMatching,
+ * error?: import('../game/gameClientState.js').DisplayError | null,
+ * warning?: import('../../../shared/protocol.js').HandLimitWarning | null,
  * canDraw: boolean, canDrawDiscard: boolean, canReplace: boolean, canDiscardDrawn: boolean,
  * onDraw: () => void, onDrawDiscard: () => void, onDiscard: () => void,
  * onSwap: (slot: import('../../../shared/protocol.js').HandSlotId) => void,
  * canReady: boolean, onReady: () => void }} props
  */
 export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, discardTop, movement, power, matching,
+  error = null, warning = null,
   canDraw, canDrawDiscard, canReplace, canDiscardDrawn, onDraw, onDrawDiscard, onDiscard, onSwap, canReady, onReady }) {
   const board = useRef(/** @type {HTMLElement | null} */ (null));
+  const descriptionId = useId();
   const ownDrawn = drawnCard?.playerId === identity.playerId && turnPlayerId === identity.playerId;
   const giving = matching?.pending?.matcherPlayerId === identity.playerId;
   const artwork = useCardArtwork([...cards, ...(drawnCard ? [drawnCard] : [])]);
@@ -56,8 +61,7 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
     const target = targets.find(target => target.playerId === card.playerId && target.handSlotId === card.handSlotId);
     return target && (!target.faceUp || peekArtwork.ready) ? target : card;
   });
-  const prompt = drawnCard?.playerId === identity.playerId && turnPlayerId === identity.playerId
-    ? power?.prompt ?? null : null;
+  const prompt = ownDrawn ? power?.prompt ?? null : null;
   const selection = usePowerSelection({ prompt, cards, ownerId: identity.playerId, turnPlayerId,
     drawnPlayerId: drawnCard?.playerId, canChooseTargets: Boolean(power?.canChooseTargets),
     pendingAction: power?.pendingAction, onChooseTargets: power?.onChooseTargets });
@@ -141,11 +145,12 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
         canUsePower={Boolean(power?.canUse)} onUsePower={power?.onUse}
         drawerName={drawer?.displayName} canDraw={canDraw} canDrawDiscard={canDrawDiscard} canDiscardDrawn={canDiscardDrawn}
         onDraw={onDraw} onDrawDiscard={onDrawDiscard} onDiscard={onDiscard} />
-      {giving ? <section className="power-explanation" aria-label="Mandatory gift" aria-live="polite">
-        <p>{matching?.pending?.stage === 'awaitingPenalty' ? 'Gift sent. Waiting for the penalty card.'
-          : `Choose one of your cards to give to ${players.find(player => player.playerId === matching?.pending?.recipientPlayerId)?.displayName ?? 'the matched player'}.`}</p>
-        <p>This gift is required. Play resumes after the gift and penalty.</p>
-      </section> : power && <PowerControls prompt={prompt}
+      {turnPlayerId && <BoardAdvice descriptionId={descriptionId} context={{
+        playerId: identity.playerId, prompt, error, warning, feedback: matching?.feedback ?? null,
+        gift: giving ? matching?.pending?.stage ?? null : null,
+        recipientName: players.find(player => player.playerId === matching?.pending?.recipientPlayerId)?.displayName ?? 'the matched player',
+      }} />}
+      {!giving && power && <PowerControls prompt={prompt} descriptionId={descriptionId}
         canUse={power.canUse && artwork.ready}
         canSkip={power.canSkip} canDone={power.canDone}
         onUse={power.onUse} onSkip={power.onSkip} onDone={power.onDone} />}

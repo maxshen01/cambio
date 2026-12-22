@@ -41,6 +41,7 @@ async function offeredBoard() {
 
 it('offers a drawn power before resolution, activates from the card, and immediately submits a target', async () => {
   const { socket, user } = await offeredBoard();
+  expect(screen.getByRole('group', { name: 'Self-peek actions' })).toHaveAccessibleDescription(/Peek at one of your own cards/);
   expect(own().getByRole('button', { name: 'Replace slot 1 with drawn card' })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: 'Use drawn card power' }));
   expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
@@ -50,6 +51,7 @@ it('offers a drawn power before resolution, activates from the card, and immedia
   });
   expect(screen.queryByRole('button', { name: 'Confirm selection' })).not.toBeInTheDocument();
   const target = own().getByRole('button', { name: 'Peek at slot 2' });
+  expect(screen.getByLabelText('Game advice')).toHaveTextContent('Select one of your cards to reveal.');
   fireEvent.click(target); fireEvent.click(target);
   expect(powerRequests(socket)[1]).toMatchObject({ event: 'choosePowerTargets', payload: { peekTarget: { playerId: 'p1', handSlotId: 2 } } });
   expect(powerRequests(socket)).toHaveLength(2);
@@ -91,6 +93,8 @@ it('Use waits for public activation and the first legal target submits immediate
   act(() => revealPeek(socket));
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  expect(screen.getByRole('group', { name: 'Self-peek actions' })).not.toHaveAttribute('aria-describedby');
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(held()).toBe(shared);
 });
 
@@ -115,7 +119,7 @@ it('retains the peek without a timer, hides it immediately on Done, and restores
   await user.click(screen.getByRole('button', { name: 'Done' }));
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
   expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Look at one of your own cards/)).not.toBeInTheDocument();
+  expect(screen.queryByText('Peek at your card')).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
   expect(screen.getByRole('button', { name: 'Draw from deck' })).toBeDisabled();
@@ -166,7 +170,7 @@ it('shows an opponent only the public held card and facedown target outline', as
   expect(slot(2)).toHaveClass('setup-hand__slot--peeked');
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
   for (const name of ['Use', "Don't use", 'Done']) expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Look at one of your own cards/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(powerRequests(socket)).toEqual([]);
 });
 
@@ -180,7 +184,7 @@ it.each(['abort', 'deal', 'loss'])('clears power controls and temporary faces on
     else socket.disconnect();
   });
   expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Look at one of your own cards/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
 });

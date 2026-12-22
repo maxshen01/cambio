@@ -434,11 +434,14 @@ input {
   outline-offset: 3px;
 }
 
-.power-explanation {
+.advice-panel {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 240px;
+  width: 280px;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 12px;
   border: 1px solid #9ca3aa;
   border-radius: 8px;
@@ -447,8 +450,22 @@ input {
   line-height: 1.4;
 }
 
-.power-explanation p { margin: 0; }
-.power-explanation p + p { margin-top: 8px; font-weight: 600; }
+.advice-panel p { margin: 0; }
+.advice-panel strong { display: block; margin-bottom: 4px; }
+.advice-panel div + p { margin-top: 10px; padding-top: 8px; border-top: 1px solid #bdc5cc; }
+.advice-panel__feedback { color: #214f62; }
+.advice-panel__warning { color: #854500; font-weight: 600; }
+.advice-panel__error { color: #962422; font-weight: 600; }
+
+/* Below this width the panel could cover the local hand. */
+@media (max-width: 900px) {
+  .advice-panel {
+    top: calc(100% + 12px);
+    bottom: auto;
+    width: min(24rem, calc(100vw - 2rem));
+    max-height: none;
+  }
+}
 
 .setup-drawn--power {
   outline: 3px solid #37852b;
@@ -502,30 +519,6 @@ input {
 
 @media (prefers-reduced-motion: reduce) {
   .setup-card--match-flip { animation: none; }
-}
-
-/* Reserve readable feedback below the table when the desktop has no spare side margin. */
-.game-toasts { width: min(100%, 24rem); margin: 12px 0; }
-.game-toast {
-  margin: 8px 0 0;
-  padding: 12px;
-  border: 1px solid #295e21;
-  border-radius: 8px;
-  background: #edf6e9;
-  color: #17212b;
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-.game-toast--alert { border-color: #9c4100; background: #fff1e3; }
-
-@media (min-width: 1600px) {
-  .game-toasts {
-    position: fixed;
-    bottom: 16px;
-    left: 16px;
-    width: min(24rem, calc((100vw - 1000px) / 2 - 32px));
-    margin: 0;
-  }
 }
 
 @media (max-width: 540px) {
