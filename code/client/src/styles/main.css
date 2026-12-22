@@ -484,6 +484,50 @@ input {
   cursor: not-allowed;
 }
 
+.setup-hand__slot--giftable {
+  outline: 2px solid #37852b;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.setup-player--flipped .seat__circle { box-shadow: 0 0 0 4px #37852b; }
+.setup-card--match-flip { animation: match-flip 1s ease-in-out; }
+.setup-hand__slot--matched { pointer-events: none; }
+.setup-hand__slot--matched .setup-card { opacity: 0.65; }
+
+@keyframes match-flip {
+  0%, 100% { transform: rotateY(90deg); }
+  18%, 82% { transform: rotateY(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-card--match-flip { animation: none; }
+}
+
+/* Reserve readable feedback below the table when the desktop has no spare side margin. */
+.game-toasts { width: min(100%, 24rem); margin: 12px 0; }
+.game-toast {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid #295e21;
+  border-radius: 8px;
+  background: #edf6e9;
+  color: #17212b;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.game-toast--alert { border-color: #9c4100; background: #fff1e3; }
+
+@media (min-width: 1600px) {
+  .game-toasts {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    width: min(24rem, calc((100vw - 1000px) / 2 - 32px));
+    margin: 0;
+  }
+}
+
 @media (max-width: 540px) {
   .lobby__table {
     min-height: min(580px, calc(100vh - 5rem));

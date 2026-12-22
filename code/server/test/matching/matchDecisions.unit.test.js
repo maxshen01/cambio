@@ -36,7 +36,7 @@ test('new rooms own independent attempt sets', () => {
   assert.deepEqual(second.matchAttemptedBy, new Set());
 });
 
-test('a winning self or opponent flip is captured before removal and leaves the discard and turn untouched', () => {
+test('a winning self or opponent flip moves the physical card onto the pile without advancing', () => {
   for (const owner of ['p1', 'p2']) {
     const state = matchingGame();
     const card = putCard(state, owner, 1, 5, 'hearts');
@@ -48,15 +48,47 @@ test('a winning self or opponent flip is captured before removal and leaves the 
       result: { target: { playerId: owner, handSlotId: 1 }, whoFlipped: 'p1', outcome: 'won' },
     });
     assert.equal(state.players.find(player => player.id === owner).hand.some(slot => slot.handSlotId === 1), false);
-    assert.deepEqual(state.discardPile.cards, before.discardPile.cards);
+    assert.deepEqual(state.discardPile.cards, [...before.discardPile.cards, card]);
+    assert.equal(state.discardPile.cards.at(-1), card);
     assert.equal(state.discardPile.topMatchStatus, 'matched');
     for (const key of ['turn', 'turnStep', 'pendingPower', 'pendingMatch']) assert.deepEqual(state[key], before[key]);
     assert.deepEqual(state.matchAttemptedBy, new Set(['p1']));
-    originals.delete(card);
-    assert.equal(allCards(state).length, 107);
+    assert.ok(allCards(state).every(item => originals.has(item)));
+    assert.equal(allCards(state).length, 108);
     assert.deepEqual(new Set(allCards(state)), originals);
     assert.deepEqual(state.players.find(player => player.id === owner).hand.map(slot => slot.handSlotId), [2, 3, 4]);
   }
+});
+
+test('a matched duplicate face remains drawable and exposes the previous physical card', () => {
+  const state = matchingGame();
+  const previous = state.discardPile.cards.at(-1);
+  const duplicate = putCard(state, 'p2', 1, 5, 'clubs');
+  assert.notEqual(previous, duplicate);
+  assert.equal(previous.cardId, duplicate.cardId);
+  state.matchAttemptedBy.add('p3');
+  resolveMatchAttempt(state, 'p2', target('p2'));
+  drawCard(state, 'p1', { source: 'discard' });
+  assert.equal(state.players[0].drawnCard, duplicate);
+  assert.equal(state.discardPile.cards.at(-1), previous);
+  assert.equal(state.discardPile.topMatchStatus, 'exposed');
+  assert.deepEqual(state.matchAttemptedBy, new Set(['p3', 'p2']));
+  assert.equal(resolveMatchAttempt(state, 'p4', target('p4')).result.outcome, 'ineligible');
+});
+
+test('a winning placement refills a low deck and protects both top cards', () => {
+  const state = matchingGame(7);
+  const previous = state.discardPile.cards.at(-1);
+  const winner = putCard(state, 'p1', 1, 7, 'hearts');
+  const older = state.deck.cards.splice(0, state.deck.cards.length - 2);
+  state.discardPile.cards.unshift(...older);
+  resolveMatchAttempt(state, 'p1', target(), () => 0);
+  assert.equal(state.discardPile.cards.length, 2);
+  assert.equal(state.discardPile.cards[0], previous);
+  assert.equal(state.discardPile.cards[1], winner);
+  assert.ok(older.every(card => state.deck.cards.includes(card)));
+  assert.equal(state.pendingPower, null);
+  assert.equal(state.discardPile.topMatchStatus, 'matched');
 });
 
 test('matching uses printed rank for red/black queens and kings, and both joker faces', () => {
@@ -86,8 +118,9 @@ test('arrival order decides one winner; later correct flips have no effect and w
     assert.deepEqual(state.players, before.players);
     assert.equal(resolveMatchAttempt(state, 'p4', target('p3', 3)).result.outcome, 'wrong');
     assert.deepEqual(state.players, before.players);
+    assert.deepEqual(state.discardPile, before.discardPile);
     assert.deepEqual(state.matchAttemptedBy, new Set([first, second, 'p4']));
-    assert.equal(allCards(state).length, 107);
+    assert.equal(allCards(state).length, 108);
   }
 });
 
@@ -138,6 +171,19 @@ test('membership, phase, pile, allowance, and malformed/empty targets reject wit
   assert.deepEqual(state.matchAttemptedBy, new Set(['p1']));
 });
 
+for (const source of ['deck', 'discard']) {
+  test(source + ' drawer cannot match any hand, but another player can target the drawer', () => {
+    const state = matchingGame();
+    if (source === 'discard') state.discardPile.cards.push(state.deck.cards.pop());
+    drawCard(state, 'p1', { source });
+    for (const owner of ['p1', 'p2']) {
+      rejectsUnchanged(state, () => resolveMatchAttempt(state, 'p1', target(owner)), 'MATCH_NOT_AVAILABLE');
+    }
+    resolveMatchAttempt(state, 'p2', target('p1'));
+    assert.deepEqual(state.matchAttemptedBy, new Set(['p2']));
+  });
+}
+
 test('winning removal may empty a hand without compacting slots or changing its pending draw', () => {
   const state = matchingGame();
   const player = state.players[0];
@@ -147,12 +193,12 @@ test('winning removal may empty a hand without compacting slots or changing its 
   player.drawnFrom = 'discard';
   state.turnStep = 'awaitingDrawnCardResolution';
   const held = player.drawnCard;
-  assert.equal(resolveMatchAttempt(state, 'p1', target()).result.outcome, 'won');
+  assert.equal(resolveMatchAttempt(state, 'p2', target()).result.outcome, 'won');
   assert.deepEqual(player.hand, []);
   assert.equal(player.drawnCard, held);
   assert.equal(player.drawnFrom, 'discard');
-  assert.equal(allCards(state).length, 107);
-  assert.equal(allCards(state).includes(card), false);
+  assert.equal(allCards(state).length, 108);
+  assert.equal(state.discardPile.cards.at(-1), card);
 });
 
 function powerStage(rank, stage) {

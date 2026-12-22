@@ -5,6 +5,9 @@ import {
 } from './gameTransitions.js';
 import { clearedPowerState, startPower, offerPower, revealPowerCard, receivePowerPeek,
   requestPowerAction, rejectPowerAction } from './powerTransitions.js';
+import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
+  receivePenalty, receiveHandLimitWarning, expireMatchReveal } from './matchTransitions.js';
+import { reconcileGameplayRequest } from './gameRequests.js';
 
 /** Lost sessions cannot be restored by late actions.
  * @param {import('./gameClientState.js').GameClientState} state
@@ -12,12 +15,20 @@ import { clearedPowerState, startPower, offerPower, revealPowerCard, receivePowe
  * @returns {import('./gameClientState.js').GameClientState}
  */
 export function gameClientReducer(state, action) {
+  return reconcileGameplayRequest(state, reduceGameClient(state, action), action);
+}
+
+/** @param {import('./gameClientState.js').GameClientState} state
+ * @param {import('./gameClientState.js').GameClientAction} action
+ * @returns {import('./gameClientState.js').GameClientState}
+ */
+function reduceGameClient(state, action) {
   if (state.connection === 'lost') return state;
   switch (action.type) {
     case 'connectionEstablished':
       return { ...state, connection: 'connected', error: null };
     case 'connectionFailed':
-      return { ...state, ...clearedPowerState(), connection: 'failed', joinPending: false, readyPending: false, turnPending: false,
+      return { ...state, ...clearedPowerState(), ...clearedMatchingState(), connection: 'failed', joinPending: false, readyPending: false, turnPending: false,
         error: { code: 'CONNECTION_FAILED', message: 'Unable to connect to the server.' } };
     case 'connectionLost':
       return clearDisconnectedSession(state);
@@ -46,6 +57,21 @@ export function gameClientReducer(state, action) {
       return beginTurn(state, action.playerId);
     case 'turnActionRequested':
       return { ...state, turnPending: true, error: null };
+    case 'gameplayRequested': {
+      const powerAction = ['usePower', 'choosePowerTargets', 'choosePowerSwap', 'skipPower', 'finishPowerPeek'].includes(action.request.action)
+        ? /** @type {import('./gameClientState.js').PowerAction} */ (action.request.action) : null;
+      const next = powerAction ? requestPowerAction(state, powerAction) : { ...state, turnPending: true, error: null };
+      return { ...next, gameplayRequest: next.turnPending ? action.request : null };
+    }
+    case 'matchFlipReceived': return receiveMatchFlip(state, action.card);
+    case 'matchResultReceived': return receiveMatchResult(state, action.notice);
+    case 'cardGivenReceived': return receiveCardGiven(state, action.notice);
+    case 'penaltyCardReceived': return receivePenalty(state, action.notice);
+    case 'handLimitWarningReceived': return receiveHandLimitWarning(state, action.notice);
+    case 'matchFeedbackExpired':
+      return state.matchFeedback?.id === action.id ? { ...state, matchFeedback: null } : state;
+    case 'matchRevealExpired': return expireMatchReveal(state, action.id);
+    case 'matchingSessionEnded': return { ...state, ...clearedMatchingState(), turnPending: false };
     case 'drawnCardReceived':
       return receiveDrawnCard(state, action.card);
     case 'discardPileReceived':

@@ -56,27 +56,27 @@ export function useGameActions({ socket, dispatch, session }) {
 
   /** Share one lock across ordinary and power requests, using the latest session state.
    * @param {keyof import('./gameSelectors.js').GamePermissions} permission
-   * @param {import('./gameClientState.js').PowerAction | null} [powerAction]
+   * @param {import('./gameClientState.js').GameplayRequest} request
    */
-  function beginTurnRequest(permission, powerAction = null) {
+  function beginTurnRequest(permission, request) {
     if (!current().permissions[permission] || !socket.connected || control.socket !== socket
-      || control.turnPending || control.lost || !control.active) return false;
+      || control.turnPending || control.state.gameplayRequest || control.lost || !control.active) return false;
     control.turnPending = true;
-    dispatch(powerAction ? { type: 'powerActionRequested', action: powerAction } : { type: 'turnActionRequested' });
+    dispatch({ type: 'gameplayRequested', request });
     return true;
   }
   function drawFromDeck() {
-    if (!beginTurnRequest('canDraw')) return;
+    if (!beginTurnRequest('canDraw', { action: 'drawCard', source: 'deck' })) return;
     socket.emit('drawCard', { source: 'deck' });
     logClientEvent('drawCard', 'sent');
   }
   function drawFromDiscard() {
-    if (!beginTurnRequest('canDrawDiscard')) return;
+    if (!beginTurnRequest('canDrawDiscard', { action: 'drawCard', source: 'discard' })) return;
     socket.emit('drawCard', { source: 'discard' });
     logClientEvent('drawCard', 'sent', { source: 'discard' });
   }
   function discardDrawnCard() {
-    if (!beginTurnRequest('canDiscardDrawn')) return;
+    if (!beginTurnRequest('canDiscardDrawn', { action: 'discardDrawnCard' })) return;
     socket.emit('discardDrawnCard', {});
     logClientEvent('discardDrawnCard', 'sent');
   }
@@ -84,14 +84,14 @@ export function useGameActions({ socket, dispatch, session }) {
   function replaceHandCard(handSlotId) {
     const state = control.state;
     if (!state.identity || !state.cards.some(card => card.playerId === state.identity?.playerId && card.handSlotId === handSlotId)
-      || !beginTurnRequest('canReplace')) return;
+      || !beginTurnRequest('canReplace', { action: 'swapDrawnCard', target: { playerId: state.identity.playerId, handSlotId } })) return;
     socket.emit('swapDrawnCard', { target: { playerId: state.identity.playerId, handSlotId } });
     logClientEvent('swapDrawnCard', 'sent');
   }
 
   /** Activate first; the public reveal confirms when target selection may begin. */
   function usePower() {
-    if (!beginTurnRequest('canUsePower', 'usePower')) return;
+    if (!beginTurnRequest('canUsePower', { action: 'usePower' })) return;
     socket.emit('usePower', {});
     logClientEvent('usePower', 'sent');
   }
@@ -124,7 +124,7 @@ export function useGameActions({ socket, dispatch, session }) {
       if (!('playerId' in target) || !isValidPowerSelection(policy, [target], state.cards, state.identity.playerId)) return;
       payload = { peekTarget: { playerId: target.playerId, handSlotId: target.handSlotId } };
     }
-    if (!beginTurnRequest('canChoosePowerTargets', 'choosePowerTargets')) return;
+    if (!beginTurnRequest('canChoosePowerTargets', { action: 'choosePowerTargets' })) return;
     socket.emit('choosePowerTargets', payload);
     logClientEvent('choosePowerTargets', 'sent');
   }
@@ -135,7 +135,7 @@ export function useGameActions({ socket, dispatch, session }) {
     const state = control.state;
     const targets = pair && [pair.first, pair.second];
     if (!targets || !state.identity || !isValidPowerSelection(getPowerSelectionPolicy(state.powerPrompt), targets, state.cards, state.identity.playerId)
-      || !beginTurnRequest('canChoosePowerSwap', 'choosePowerSwap')) return;
+      || !beginTurnRequest('canChoosePowerSwap', { action: 'choosePowerSwap' })) return;
     socket.emit('choosePowerSwap', {
       first: { playerId: pair.first.playerId, handSlotId: pair.first.handSlotId },
       second: { playerId: pair.second.playerId, handSlotId: pair.second.handSlotId },
@@ -143,16 +143,34 @@ export function useGameActions({ socket, dispatch, session }) {
     logClientEvent('choosePowerSwap', 'sent');
   }
   function skipPower() {
-    if (!beginTurnRequest('canSkipPower', 'skipPower')) return;
+    if (!beginTurnRequest('canSkipPower', { action: 'skipPower' })) return;
     socket.emit('skipPower', {});
     logClientEvent('skipPower', 'sent');
   }
   function finishPowerPeek() {
-    if (!beginTurnRequest('canFinishPowerPeek', 'finishPowerPeek')) return;
+    if (!beginTurnRequest('canFinishPowerPeek', { action: 'finishPowerPeek' })) return;
     socket.emit('finishPowerPeek', {});
     logClientEvent('finishPowerPeek', 'sent');
   }
 
-  return { joinLobby, notifyNameChanged, toggleReady, retryConnection,
+  /** Match any occupied slot, or choose an owned card for the mandatory gift.
+   * @param {import('../../../shared/protocol.js').HandSlotRef} target
+   * @param {'attemptMatch' | 'chooseCardToGive'} action
+   */
+  function sendHandAction(target, action) {
+    const state = control.state;
+    if (!target || !state.cards.some(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
+      || action === 'chooseCardToGive' && target.playerId !== state.identity?.playerId) return;
+    const ref = { playerId: target.playerId, handSlotId: target.handSlotId };
+    if (!beginTurnRequest(action === 'attemptMatch' ? 'canMatch' : 'canGive', { action, target: ref })) return;
+    socket.emit(action, { target: ref });
+    logClientEvent(action, 'sent');
+  }
+  /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
+  function attemptMatch(target) { sendHandAction(target, 'attemptMatch'); }
+  /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
+  function chooseCardToGive(target) { sendHandAction(target, 'chooseCardToGive'); }
+
+  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, attemptMatch, chooseCardToGive,
     drawFromDeck, drawFromDiscard, discardDrawnCard, replaceHandCard, usePower, choosePowerTargets, choosePowerSwap, skipPower, finishPowerPeek };
 }

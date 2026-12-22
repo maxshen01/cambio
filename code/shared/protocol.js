@@ -28,7 +28,10 @@
  * @typedef {{ targets: CardView[] }} PowerPeekResult
  * @typedef {{ target: HandSlotRef }} MatchRequest
  * @typedef {{ target: HandSlotRef }} GiftRequest
- * @typedef {{ target: HandSlotRef, whoFlipped: string, outcome: 'won' | 'sameRankNoEffect' | 'wrong' | 'ineligible', giftRequired: boolean }} Match
+ * @typedef {{ target: HandSlotRef, whoFlipped: string, giftRequired: boolean } & (
+ *   { outcome: 'won', discardTop: DiscardView } |
+ *   { outcome: 'sameRankNoEffect' | 'wrong' | 'ineligible', discardTop?: never }
+ * )} Match
  * @typedef {HandSlotRef & { faceUp: false, cardId?: never }} FacedownCardView
  * @typedef {{ from: HandSlotRef, to: HandSlotRef, card: FacedownCardView }} CardGiven
  * @typedef {{ target: HandSlotRef, card: FacedownCardView }} PenaltyCardDrawn

@@ -10,7 +10,8 @@ function decision(room, matcher, owner, outcome, giftRequired = false) {
   const card = room.gameState.players[owner].hand.find(slot => slot.handSlotId === 1).card;
   return [
     { event: 'flipCard', payload: { ...target, faceUp: true, cardId: card.cardId } },
-    { event: 'matchResult', payload: { target, whoFlipped: room.clients[matcher].id, outcome, giftRequired } },
+    { event: 'matchResult', payload: { target, whoFlipped: room.clients[matcher].id, outcome, giftRequired,
+      ...(outcome === 'won' ? { discardTop: { cardId: card.cardId } } : {}) } },
   ];
 }
 
@@ -39,6 +40,7 @@ test('IT-06: self win, wrong penalty, and mandatory opponent gift publish ordere
   let expected = decision(room, 0, 0, 'won');
   await sendMatchAction(room, 0, 'attemptMatch', matchTarget(room, 0));
   expectPublic(room, expected);
+  assert.equal(state.discardPile.cards.at(-1), self);
   room.clear();
   expected = [...decision(room, 2, 2, 'wrong'), penalty(room, 2, 5)];
   await sendMatchAction(room, 2, 'attemptMatch', matchTarget(room, 2));
@@ -68,8 +70,9 @@ test('IT-06: self win, wrong penalty, and mandatory opponent gift publish ordere
   assert.equal(state.pendingMatch, null);
   assert.equal(state.turn, room.clients[1].id);
   assert.equal(state.turnStep, 'awaitingDraw');
-  originals.delete(self); originals.delete(removed);
-  assert.equal(allCards(state).length, 106);
+  assert.equal(state.discardPile.cards.at(-1), removed);
+  assert.ok([...originals].every(card => allCards(state).includes(card)));
+  assert.equal(allCards(state).length, 108);
   assert.deepEqual(new Set(allCards(state)), originals);
   await expectMatchError(room, 1, 'chooseCardToGive', { target: from }, 'GIFT_NOT_AVAILABLE');
 });
@@ -86,7 +89,7 @@ for (const first of [0, 1]) {
     expected = decision(room, second, second, 'sameRankNoEffect');
     await sendMatchAction(room, second, 'attemptMatch', matchTarget(room, second));
     expectPublic(room, expected);
-    assert.equal(allCards(room.gameState).length, 107);
+    assert.equal(allCards(room.gameState).length, 108);
     await expectMatchError(room, second, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
   });
 }
@@ -128,6 +131,8 @@ test('discard-draw updates preserve allowances; exposed older tops yield ineligi
 test('matching is allowed during a power offer and blocked throughout activated king resolution', async t => {
   const room = await powerRoom(t, 13);
   await room.draw();
+  await expectMatchError(room, 0, 'attemptMatch', matchTarget(room, 1), 'MATCH_NOT_AVAILABLE');
+  room.clear();
   await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 1));
   assert.deepEqual(room.records[0].slice(0, 2).map(item => item.event), ['flipCard', 'matchResult']);
   await room.start();

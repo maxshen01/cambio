@@ -64,7 +64,7 @@ it.each(['skip', 'replace'])('offers a power while allowing %s before activation
   const payload = action === 'skip' ? {} : { target: { playerId: 'p1', handSlotId: 1 } };
   expect(socket.emissions.filter(entry => entry.event === event)).toMatchObject([{ event, payload }]);
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeDisabled();
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry choice' }));
+  act(() => socket.receive('error', { code: action === 'skip' ? 'POWER_NOT_AVAILABLE' : 'INVALID_TARGET', message: 'Retry choice' }));
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeEnabled();
   expect(own().getByRole('button', { name: 'Replace slot 1 with drawn card' })).toBeEnabled();
 });

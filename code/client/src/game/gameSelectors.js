@@ -10,7 +10,7 @@ export function selectGameClient(state) {
   const joined = Boolean(state.identity && localPlayer);
   const allReady = state.players.filter(player => player.isReady).length === 4;
   const ownTurn = connected && joined && state.stage === 'active' && state.turnPlayerId === state.identity?.playerId
-    && !state.turnPending && !state.awaitingTurn;
+    && !state.turnPending && !state.gameplayRequest && !state.pendingMatch && !state.awaitingTurn;
   const ownPendingCard = ownTurn && state.drawnCard?.playerId === state.identity?.playerId;
   const canReplace = ownPendingCard && !state.resolvingPower;
   const canDraw = ownTurn && !state.drawnCard && !state.resolvingPower;
@@ -23,12 +23,22 @@ export function selectGameClient(state) {
       connected, connectionLost: state.connection === 'lost', localPlayer, joined, allReady,
       connectionStatus: selectConnectionStatus(state, joined),
       powerPeekTargets: state.pendingPowerAction === 'finishPowerPeek' || state.powerPrompt?.stage === 'awaitingSwap' ? [] : state.powerPeekTargets,
+      giftPrompt: state.pendingMatch && state.pendingMatch.matcherPlayerId === state.identity?.playerId && state.pendingMatch.stage === 'awaitingGift'
+        ? { recipientPlayerId: state.pendingMatch.recipientPlayerId } : null,
+      matchFlips: state.matchFlips,
+      matchFeedback: state.matchFeedback,
+      handLimitWarning: state.handLimitWarning,
     },
     permissions: {
       canJoin: connected && !state.joinPending && !state.identity,
       canReady: connected && joined && !state.readyPending && state.stage !== 'active'
         && (state.stage === 'memorization' ? !localPlayer?.isReady : (!localPlayer?.isReady || !allReady)),
       canRetry: state.connection === 'failed',
+      canMatch: connected && joined && state.stage === 'active' && Boolean(state.discardTop) && !state.resolvingPower
+        && state.drawnCard?.playerId !== state.identity?.playerId && !state.matchAttempted
+        && !state.turnPending && !state.gameplayRequest,
+      canGive: connected && joined && state.stage === 'active' && state.pendingMatch?.stage === 'awaitingGift'
+        && state.pendingMatch.matcherPlayerId === state.identity?.playerId && !state.turnPending && !state.gameplayRequest,
       canDraw,
       canDrawDiscard: canDraw && state.discardTop !== null,
       canReplace,

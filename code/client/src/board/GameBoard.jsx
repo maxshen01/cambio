@@ -17,6 +17,13 @@ import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
  * onUse: () => void,
  * onChooseTargets: (target: import('../../../shared/protocol.js').HandSlotRef | import('../../../shared/protocol.js').HandSlotRef[] | import('../../../shared/protocol.js').PlayerSwap) => void,
  * onSkip: () => void, onDone: () => void }} BoardPower */
+/** @typedef {{ canMatch: boolean, canGive: boolean,
+ * pending: import('../game/gameClientState.js').GameClientState['pendingMatch'],
+ * request: import('../game/gameClientState.js').GameplayRequest | null,
+ * flips: import('../game/gameClientState.js').MatchFlip[],
+ * feedback: import('../game/gameClientState.js').GameClientState['matchFeedback'],
+ * onMatch: (target: import('../../../shared/protocol.js').HandSlotRef) => void,
+ * onGive: (target: import('../../../shared/protocol.js').HandSlotRef) => void }} BoardMatching */
 
 /** Display recipient-authorized hands and actions; empty positions reserve invisible space.
  * @param {{ players: import('../../../shared/protocol.js').PlayerSummary[],
@@ -27,19 +34,24 @@ import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
  * discardTop: import('../../../shared/protocol.js').DiscardView | null,
  * movement: import('../game/gameClientState.js').GameClientState['movement'],
  * power?: BoardPower,
+ * matching?: BoardMatching,
  * canDraw: boolean, canDrawDiscard: boolean, canReplace: boolean, canDiscardDrawn: boolean,
  * onDraw: () => void, onDrawDiscard: () => void, onDiscard: () => void,
  * onSwap: (slot: import('../../../shared/protocol.js').HandSlotId) => void,
  * canReady: boolean, onReady: () => void }} props
  */
-export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, discardTop, movement, power,
+export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, discardTop, movement, power, matching,
   canDraw, canDrawDiscard, canReplace, canDiscardDrawn, onDraw, onDrawDiscard, onDiscard, onSwap, canReady, onReady }) {
   const board = useRef(/** @type {HTMLElement | null} */ (null));
-  const artwork = useCardArtwork([...cards, ...(drawnCard ? [drawnCard] : []),
-    ...(discardTop ? [{ faceUp: /** @type {const} */ (true), cardId: discardTop.cardId }] : [])]);
+  const ownDrawn = drawnCard?.playerId === identity.playerId && turnPlayerId === identity.playerId;
+  const giving = matching?.pending?.matcherPlayerId === identity.playerId;
+  const artwork = useCardArtwork([...cards, ...(drawnCard ? [drawnCard] : [])]);
+  // A new discard may still be loading while a draw or mandatory gift is in progress.
+  const discardArtwork = useCardArtwork(discardTop ? [{ faceUp: true, cardId: discardTop.cardId }] : []);
   const targets = power?.peekTargets ?? [];
   // Temporary hand artwork has its own gate; it must never blank an already decoded held card.
   const peekArtwork = useCardArtwork(targets);
+  const matchArtwork = useCardArtwork(matching?.flips.map(flip => flip.card) ?? []);
   const displayedCards = cards.map(card => {
     const target = targets.find(target => target.playerId === card.playerId && target.handSlotId === card.handSlotId);
     return target && (!target.faceUp || peekArtwork.ready) ? target : card;
@@ -56,24 +68,56 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
       if (first instanceof HTMLButtonElement) first.focus();
     }
   }, [selectionMode, power?.canChooseTargets, artwork.ready]);
+  useEffect(() => {
+    if (giving && matching?.canGive && artwork.ready) {
+      const first = board.current?.querySelector('button[data-card-action="give"]:enabled');
+      if (first instanceof HTMLButtonElement) first.focus();
+    }
+  }, [giving, matching?.canGive, artwork.ready]);
   /** Resolve each hand's interaction without mixing power rules into JSX.
    * @param {string} playerId
-   * @returns {'peek' | 'swap' | 'replace' | 'none'}
+   * @returns {import('./HandSlot.jsx').HandAction}
    */
   function handActionMode(playerId) {
     if (selectionMode && selection.policy) {
       return allowsPowerTargetOwner(selection.policy, playerId, identity.playerId) ? selection.policy.kind : 'none';
     }
+    if (power?.resolving) return 'none';
+    if (giving) return playerId === identity.playerId ? 'give' : 'none';
+    if (ownDrawn) return playerId === identity.playerId ? 'replace' : 'none';
+    if (matching && discardTop && turnPlayerId) return 'match';
     return playerId === identity.playerId && !power?.resolving && turnPlayerId ? 'replace' : 'none';
   }
-  useCardMovements(board, movement, artwork.ready, movement?.kind === 'powerSwap' && !drawnCard);
+  /** @param {import('./HandSlot.jsx').HandAction} mode */
+  function canAct(mode) {
+    return mode === 'peek' || mode === 'swap' ? Boolean(power?.canChooseTargets)
+      : mode === 'give' ? Boolean(matching?.canGive) : mode === 'match' ? Boolean(matching?.canMatch) : canReplace;
+  }
+  /** @param {string} playerId @param {import('../../../shared/protocol.js').HandSlotId} handSlotId */
+  function actOnCard(playerId, handSlotId) {
+    const mode = handActionMode(playerId);
+    const target = { playerId, handSlotId };
+    if (mode === 'peek' || mode === 'swap') selection.selectTarget(target);
+    else if (mode === 'give') matching?.onGive(target);
+    else if (mode === 'match') matching?.onMatch(target);
+    else if (mode === 'replace') onSwap(handSlotId);
+  }
+  /** @param {string} playerId */
+  function selectedSlots(playerId) {
+    if (selectionMode) return selection.selectedSlotsFor(playerId);
+    const request = matching?.request;
+    return request?.target?.playerId === playerId && ['attemptMatch', 'chooseCardToGive'].includes(request.action) ? [request.target.handSlotId] : [];
+  }
+  const pilesReady = artwork.ready && discardArtwork.ready;
+  const loading = !pilesReady || !peekArtwork.ready || !matchArtwork.ready;
+  useCardMovements(board, movement, pilesReady, movement?.kind === 'powerSwap' && !drawnCard);
   const drawer = players.find(player => player.playerId === drawnCard?.playerId);
   return (
-    <section ref={board} className="setup-board" aria-label={turnPlayerId ? 'Playing board' : 'Memorization board'} aria-busy={!artwork.ready || !peekArtwork.ready}>
-      {(!artwork.ready || !peekArtwork.ready) && <div className="setup-artwork-status">
-        {(artwork.failed || peekArtwork.failed) ? <>
+    <section ref={board} className="setup-board" aria-label={turnPlayerId ? 'Playing board' : 'Memorization board'} aria-busy={loading}>
+      {loading && <div className="setup-artwork-status">
+        {(artwork.failed || discardArtwork.failed || peekArtwork.failed || matchArtwork.failed) ? <>
           <p role="alert">Card images could not be loaded. Please try again.</p>
-          <button type="button" onClick={() => { artwork.retry(); peekArtwork.retry(); }}>Retry card images</button>
+          <button type="button" onClick={() => { artwork.retry(); discardArtwork.retry(); peekArtwork.retry(); matchArtwork.retry(); }}>Retry card images</button>
         </> : <p role="status">Loading cards…</p>}
       </div>}
       <ol className="setup-players" aria-label="Players and hands">
@@ -84,18 +128,24 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
             isCurrentTurn={player.playerId === turnPlayerId} showReadiness={!turnPlayerId}
             artworkReady={artwork.ready}
             actionMode={handActionMode(player.playerId)}
-            canAct={selectionMode ? Boolean(power?.canChooseTargets) : canReplace}
-            selectedSlots={selection.selectedSlotsFor(player.playerId)} peekTargets={targets}
+            canAct={canAct(handActionMode(player.playerId))}
+            selectedSlots={selectedSlots(player.playerId)} peekTargets={targets}
+            matchFlips={matching?.flips.filter(flip => flip.card.playerId === player.playerId)} matchArtworkReady={matchArtwork.ready}
+            whoFlipped={matching?.feedback?.result.whoFlipped}
             selectionBlocked={selection.isHandBlocked(player.playerId)}
-            onAction={slot => selectionMode ? selection.selectTarget({ playerId: player.playerId, handSlotId: slot }) : onSwap(slot)} />
+            onAction={slot => actOnCard(player.playerId, slot)} />
         ))}
       </ol>
-      <CardPiles artworkReady={artwork.ready} drawnCard={drawnCard} discardTop={discardTop}
-        highlightDrawn={Boolean(prompt)}
+      <CardPiles artworkReady={artwork.ready} drawnCard={drawnCard} discardTop={discardArtwork.ready ? discardTop : null}
+        highlightDrawn={Boolean(prompt) && !giving}
         canUsePower={Boolean(power?.canUse)} onUsePower={power?.onUse}
         drawerName={drawer?.displayName} canDraw={canDraw} canDrawDiscard={canDrawDiscard} canDiscardDrawn={canDiscardDrawn}
         onDraw={onDraw} onDrawDiscard={onDrawDiscard} onDiscard={onDiscard} />
-      {power && <PowerControls prompt={prompt}
+      {giving ? <section className="power-explanation" aria-label="Mandatory gift" aria-live="polite">
+        <p>{matching?.pending?.stage === 'awaitingPenalty' ? 'Gift sent. Waiting for the penalty card.'
+          : `Choose one of your cards to give to ${players.find(player => player.playerId === matching?.pending?.recipientPlayerId)?.displayName ?? 'the matched player'}.`}</p>
+        <p>This gift is required. Play resumes after the gift and penalty.</p>
+      </section> : power && <PowerControls prompt={prompt}
         canUse={power.canUse && artwork.ready}
         canSkip={power.canSkip} canDone={power.canDone}
         onUse={power.onUse} onSkip={power.onSkip} onDone={power.onDone} />}

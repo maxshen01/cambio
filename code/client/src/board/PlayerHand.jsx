@@ -7,15 +7,17 @@ const handSlots = [1, 2, 3, 4, 5, 6, 7, 8];
 /** @param {{ player: import('../../../shared/protocol.js').PlayerSummary,
  * cards: import('../../../shared/protocol.js').CardView[], position: string,
  * isCurrentTurn: boolean, showReadiness: boolean, artworkReady: boolean,
- * actionMode: 'replace' | 'peek' | 'swap' | 'none', canAct: boolean, selectionBlocked?: boolean,
+ * actionMode: import('./HandSlot.jsx').HandAction, canAct: boolean, selectionBlocked?: boolean,
+ * matchFlips?: import('../game/gameClientState.js').MatchFlip[], matchArtworkReady?: boolean, whoFlipped?: string,
  * selectedSlots: import('../../../shared/protocol.js').HandSlotId[],
  * peekTargets: import('../../../shared/protocol.js').CardView[],
  * onAction: (slot: import('../../../shared/protocol.js').HandSlotId) => void }} props
  */
 export function PlayerHand({ player, cards, position, isCurrentTurn, showReadiness, artworkReady,
-  actionMode, canAct, selectionBlocked = false, selectedSlots, peekTargets, onAction }) {
+  actionMode, canAct, selectionBlocked = false, selectedSlots, peekTargets, onAction,
+  matchFlips = [], matchArtworkReady = false, whoFlipped }) {
   return (
-    <li className={`setup-player setup-player--${position}${isCurrentTurn ? ' setup-player--current' : ''}`}
+    <li className={`setup-player setup-player--${position}${isCurrentTurn ? ' setup-player--current' : ''}${whoFlipped === player.playerId ? ' setup-player--flipped' : ''}`}
       aria-label={`Seat ${player.seatId}`} aria-current={isCurrentTurn ? 'true' : undefined}>
       <div className="setup-player__details">
         <span className="seat__circle" aria-hidden="true" />
@@ -24,12 +26,14 @@ export function PlayerHand({ player, cards, position, isCurrentTurn, showReadine
           <span className="visually-hidden">{player.isReady ? 'Ready' : 'Not ready'}</span>
         </span>}
         {isCurrentTurn && <span className="visually-hidden">Current turn</span>}
+        {whoFlipped === player.playerId && <span className="visually-hidden">Attempted a match</span>}
       </div>
       <div className="setup-hand-frame">
         <div className="setup-hand">
           {handSlots.map(slot => (
             <HandSlot key={slot} playerId={player.playerId} slot={slot}
               card={cards.find(card => card.handSlotId === slot)} artworkReady={artworkReady}
+              matchFlip={matchFlips.find(flip => flip.card.handSlotId === slot)} matchArtworkReady={matchArtworkReady}
               actionMode={actionMode} canAct={canAct && (!selectionBlocked || selectedSlots.includes(slot))} selected={selectedSlots.includes(slot)}
               peeked={peekTargets.some(card => card.playerId === player.playerId && card.handSlotId === slot)}
               onAction={onAction} />

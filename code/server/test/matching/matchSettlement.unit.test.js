@@ -64,9 +64,9 @@ test('opponent win requires a gift, then adds gift before penalty into current v
   assert.equal(state.turn, 'p1');
   assert.equal(state.turnStep, 'awaitingDraw');
   assert.deepEqual(state.matchAttemptedBy, new Set(['p2']));
-  originals.delete(removed);
+  assert.equal(state.discardPile.cards.at(-1), removed);
   assert.deepEqual(new Set(allCards(state)), originals);
-  assert.equal(allCards(state).length, 107);
+  assert.equal(allCards(state).length, 108);
   rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p2')), 'GIFT_NOT_AVAILABLE');
   drawCard(state, 'p1', { source: 'deck' });
   assert.equal(state.turn, 'p1');
@@ -77,20 +77,17 @@ test('an empty matcher gives nothing and the recipient is penalized automaticall
   for (const pendingDraw of [false, true]) {
     const state = fixture();
     resizeHand(state, state.players[1], 0);
-    if (pendingDraw) {
-      state.turn = 'p2';
-      drawCard(state, 'p2', { source: 'deck' });
-    }
-    const held = state.players[1].drawnCard;
+    if (pendingDraw) drawCard(state, 'p1', { source: 'deck' });
+    const held = state.players[0].drawnCard;
     const penalty = state.deck.cards.at(-1);
     const result = attemptMatch(state, 'p2', target('p3'));
     assert.equal(result.result.giftRequired, false);
     assert.deepEqual(result.penalty, { target: { playerId: 'p3', handSlotId: 1 }, handLimitWarning: false });
     assert.equal(result.recovery, null);
     assert.equal(state.players[2].hand.find(slot => slot.handSlotId === 1).card, penalty);
-    assert.equal(state.players[1].drawnCard, held);
+    assert.equal(state.players[0].drawnCard, held);
     assert.equal(state.pendingMatch, null);
-    assert.equal(state.turn, pendingDraw ? 'p2' : 'p1');
+    assert.equal(state.turn, 'p1');
     assert.equal(state.turnStep, pendingDraw ? 'awaitingDrawnCardResolution' : 'awaitingDraw');
   }
 });
@@ -253,13 +250,13 @@ test('failed automatic penalties retain the accepted flip/result and report reco
 
 test('wrong penalties signal an eighth-card warning without consuming the pending deck draw', () => {
   const state = fixture();
-  resizeHand(state, state.players[0], 7);
-  putCard(state, 'p1', 1, 6);
+  resizeHand(state, state.players[1], 7);
+  putCard(state, 'p2', 1, 6);
   drawCard(state, 'p1', { source: 'deck' });
   const held = state.players[0].drawnCard;
-  const result = attemptMatch(state, 'p1', target('p1'));
+  const result = attemptMatch(state, 'p2', target('p2'));
   assert.equal(result.penalty.handLimitWarning, true);
-  assert.equal(state.players[0].hand.length, 8);
+  assert.equal(state.players[1].hand.length, 8);
   assert.equal(state.players[0].drawnCard, held);
   assert.equal(state.turnStep, 'awaitingDrawnCardResolution');
 });

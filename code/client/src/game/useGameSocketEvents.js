@@ -15,6 +15,15 @@ export function useGameSocketEvents(socket, dispatch, session) {
     guard.socket = socket;
     const generation = ++guard.generation;
     const valid = () => guard.active && !guard.lost && guard.generation === generation;
+    /** @type {Map<number, ReturnType<typeof setTimeout>>} */
+    const matchTimers = new Map();
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let feedbackTimer;
+    function clearMatchTimers() {
+      clearTimeout(feedbackTimer);
+      for (const timer of matchTimers.values()) clearTimeout(timer);
+      matchTimers.clear();
+    }
     function onConnect() {
       if (!valid()) return;
       guard.connecting = false;
@@ -24,6 +33,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onConnectError() {
       if (!valid()) return;
       guard.connecting = false;
+      clearMatchTimers();
       clearActionRequests(guard);
       dispatch({ type: 'connectionFailed' });
       logClientEvent('connect_error', 'failed');
@@ -31,6 +41,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onDisconnect() {
       if (!valid()) return;
       guard.lost = true;
+      clearMatchTimers();
       ++guard.generation;
       guard.connecting = false;
       clearActionRequests(guard);
@@ -47,6 +58,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
      * @param {import('../../../shared/protocol.js').LobbyView} lobby */
     function onDeparture(lobby) {
       if (!valid()) return;
+      clearMatchTimers();
       clearActionRequests(guard);
       dispatch({ type: 'playerDepartureReceived', players: lobby.players });
       logClientEvent('playerDisconnected', 'received', { playerCount: lobby.players.length });
@@ -54,6 +66,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     /** @param {import('../../../shared/protocol.js').GameAborted} notice */
     function onAbort(notice) {
       if (!valid()) return;
+      clearMatchTimers();
       clearActionRequests(guard);
       dispatch({ type: 'gameAborted', notice });
       logClientEvent('gameAborted', 'received', { reason: notice.reason });
@@ -61,6 +74,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     /** @param {import('../../../shared/protocol.js').DealComplete} deal */
     function onDeal(deal) {
       if (!valid()) return;
+      clearMatchTimers();
       clearActionRequests(guard);
       dispatch({ type: 'dealReceived', cards: deal.cards });
       logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
@@ -80,14 +94,12 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onTurn({ playerId }) {
       if (!valid()) return;
       guard.readyPlayerId = null;
-      guard.turnPending = false;
       dispatch({ type: 'turnChanged', playerId });
       logClientEvent('turnChanged', 'received');
     }
     /** @param {import('../../../shared/protocol.js').CardDrawnNotice} card */
     function onDrawn(card) {
       if (!valid()) return;
-      guard.turnPending = false;
       dispatch({ type: 'drawnCardReceived', card });
       logClientEvent('cardDrawn', 'received');
     }
@@ -127,6 +139,53 @@ export function useGameSocketEvents(socket, dispatch, session) {
       dispatch({ type: 'powerPeekResult', notice });
       logClientEvent('powerPeekResult', 'received');
     }
+    /** Match faces expire locally; results never wait for this timer.
+     * @param {import('../../../shared/protocol.js').CardView} card
+     */
+    function onMatchFlip(card) {
+      if (!valid()) return;
+      const previous = guard.state.matchFlipId;
+      dispatch({ type: 'matchFlipReceived', card });
+      const id = guard.state.matchFlipId;
+      if (id === previous) return;
+      const timer = setTimeout(() => {
+        matchTimers.delete(id);
+        if (valid()) dispatch({ type: 'matchRevealExpired', id });
+      }, 1000);
+      matchTimers.set(id, timer);
+      logClientEvent('flipCard', 'received');
+    }
+    /** @param {import('../../../shared/protocol.js').Match} notice */
+    function onMatchResult(notice) {
+      if (!valid()) return;
+      const previous = guard.state.matchFeedbackId;
+      dispatch({ type: 'matchResultReceived', notice });
+      const id = guard.state.matchFeedbackId;
+      if (id === previous) return;
+      clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => {
+        if (valid()) dispatch({ type: 'matchFeedbackExpired', id });
+      }, 1000);
+      logClientEvent('matchResult', 'received', { outcome: notice.outcome });
+    }
+    /** @param {import('../../../shared/protocol.js').CardGiven} notice */
+    function onCardGiven(notice) {
+      if (!valid()) return;
+      dispatch({ type: 'cardGivenReceived', notice });
+      logClientEvent('cardGiven', 'received');
+    }
+    /** @param {import('../../../shared/protocol.js').PenaltyCardDrawn} notice */
+    function onPenalty(notice) {
+      if (!valid()) return;
+      dispatch({ type: 'penaltyCardReceived', notice });
+      logClientEvent('penaltyCardDrawn', 'received');
+    }
+    /** @param {import('../../../shared/protocol.js').HandLimitWarning} notice */
+    function onHandLimitWarning(notice) {
+      if (!valid()) return;
+      dispatch({ type: 'handLimitWarningReceived', notice });
+      logClientEvent('handLimitWarning', 'received');
+    }
     /** @param {import('../../../shared/protocol.js').LobbyError} error */
     function onError(error) {
       if (!valid()) return;
@@ -149,6 +208,11 @@ export function useGameSocketEvents(socket, dispatch, session) {
     socket.on('powerAvailable', onPowerAvailable);
     socket.on('powerCardRevealed', onPowerRevealed);
     socket.on('powerPeekResult', onPowerPeek);
+    socket.on('flipCard', onMatchFlip);
+    socket.on('matchResult', onMatchResult);
+    socket.on('cardGiven', onCardGiven);
+    socket.on('penaltyCardDrawn', onPenalty);
+    socket.on('handLimitWarning', onHandLimitWarning);
     socket.on('playerReady', onReady);
     socket.on('playerUnready', onUnready);
     socket.on('error', onError);
@@ -159,6 +223,12 @@ export function useGameSocketEvents(socket, dispatch, session) {
     }
     return () => {
       guard.active = false;
+      clearMatchTimers();
+      clearActionRequests(guard);
+      if (guard.state.matchFlips.length || guard.state.pendingMatch || guard.state.gameplayRequest
+        || guard.state.matchFeedback || guard.state.handLimitWarning || guard.state.matchAttempted) {
+        dispatch({ type: 'matchingSessionEnded' });
+      }
       guard.socket = null;
       ++guard.generation;
       socket.off('connect', onConnect);
@@ -176,6 +246,11 @@ export function useGameSocketEvents(socket, dispatch, session) {
       socket.off('powerAvailable', onPowerAvailable);
       socket.off('powerCardRevealed', onPowerRevealed);
       socket.off('powerPeekResult', onPowerPeek);
+      socket.off('flipCard', onMatchFlip);
+      socket.off('matchResult', onMatchResult);
+      socket.off('cardGiven', onCardGiven);
+      socket.off('penaltyCardDrawn', onPenalty);
+      socket.off('handLimitWarning', onHandLimitWarning);
       socket.off('playerReady', onReady);
       socket.off('playerUnready', onUnready);
       socket.off('error', onError);

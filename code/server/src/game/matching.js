@@ -1,4 +1,5 @@
 // Server-only match decisions; additions, gift settlement, and socket publication are separate.
+import { refillDeck } from './deck.js';
 import { DomainError } from './domainError.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
@@ -8,18 +9,19 @@ import { DomainError } from './domainError.js';
  * result: { target: HandSlotRef, whoFlipped: string, outcome: MatchOutcome } }} MatchDecision */
 
 /** Validate first, consume exactly one allowance, and decide against the current top.
- * Capture the authorized flip before removing a winner; matched cards leave circulation.
+ * A winning placement changes the top without starting a new round of attempts.
  * This decision primitive does not apply penalties or create a pending gift.
  * matchSettlement.js owns the complete action and its mandatory additions.
  * @param {GameState} state @param {string} id @param {unknown} payload
+ * @param {() => number} [random]
  * @returns {MatchDecision}
  */
-export function resolveMatchAttempt(state, id, payload) {
+export function resolveMatchAttempt(state, id, payload, random = Math.random) {
   const matcher = state.players.find(player => player.id === id && player.connected);
   if (!matcher) throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
   const top = state.discardPile.cards.at(-1);
   if (state.phase !== 'active' || state.turnStep === 'resolvingPower'
-    || state.matchAttemptedBy.has(id) || !top) {
+    || matcher.drawnCard || state.matchAttemptedBy.has(id) || !top) {
     throw new DomainError('MATCH_NOT_AVAILABLE', 'Matching is not available right now.');
   }
   const { player, slot, target } = matchTarget(state, payload);
@@ -28,7 +30,9 @@ export function resolveMatchAttempt(state, id, payload) {
   const outcome = matchOutcome(state.discardPile.topMatchStatus, slot.card.rank === top.rank);
   if (outcome === 'won') {
     player.hand.splice(player.hand.indexOf(slot), 1);
+    state.discardPile.cards.push(slot.card);
     state.discardPile.topMatchStatus = 'matched';
+    refillDeck(state, random);
   }
   return { flip, result: { target, whoFlipped: id, outcome } };
 }

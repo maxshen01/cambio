@@ -20,7 +20,7 @@ import { DomainError } from './domainError.js';
  * @param {() => number} [random] @returns {MatchAttempt}
  */
 export function attemptMatch(state, id, payload, random = Math.random) {
-  const decision = resolveMatchAttempt(state, id, payload);
+  const decision = resolveMatchAttempt(state, id, payload, random);
   const matcher = state.players.find(player => player.id === id);
   if (!matcher) throw new Error('Matcher missing after match validation');
   const opponentWin = decision.result.outcome === 'won' && decision.result.target.playerId !== id;
@@ -39,7 +39,18 @@ export function attemptMatch(state, id, payload, random = Math.random) {
       penalty = penaltyEffect(recipient.id, addition.penalty.handSlotId, addition.handLimitWarning);
     } else recovery = addition;
   }
-  return { ...decision, result: { ...decision.result, giftRequired }, penalty, recovery };
+  const { target, whoFlipped, outcome } = decision.result;
+  const common = { target, whoFlipped, giftRequired };
+  /** @type {import('../../../shared/protocol.js').Match} */
+  let result;
+  if (outcome === 'won') {
+    const top = state.discardPile.cards.at(-1);
+    if (!top) throw new Error('Winning match missing its discard');
+    result = { ...common, outcome, discardTop: { cardId: top.cardId } };
+  } else {
+    result = { ...common, outcome };
+  }
+  return { flip: decision.flip, result, penalty, recovery };
 }
 
 /** Revalidate a mandatory gift against current state, then commit both additions.

@@ -1,5 +1,6 @@
 // Pure, atomic transitions for the server-confirmed client view.
 import { clearedPowerState } from './powerTransitions.js';
+import { clearedMatchingState, withoutSlotFlips } from './matchTransitions.js';
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {import('../../../shared/protocol.js').CardView} CardView */
 /** @typedef {import('../../../shared/protocol.js').PlayerSummary} PlayerSummary */
@@ -30,6 +31,7 @@ export function applyDeal(state, cards) {
   return {
     ...state,
     stage: 'memorization',
+    ...clearedMatchingState(),
     ...clearedPowerState(),
     players: state.players.map(player => ({ ...player, isReady: false })),
     cards: cards.map(card => ({ ...card })),
@@ -125,6 +127,7 @@ export function resolveDiscard(state, top) {
   return {
     ...state,
     discardTop: top ? { cardId: top.cardId } : null,
+    matchAttempted: top ? false : state.matchAttempted,
     ...clearedPowerState(),
     drawnCard: null,
     awaitingTurn: true,
@@ -154,6 +157,7 @@ export function resolveSwap(state, notice) {
       turnPending: true, awaitingTurn: true,
       cards: state.cards.map(card => targets.some(target => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
         ? hideHandCard(card) : card),
+      matchFlips: withoutSlotFlips(state, targets),
       movementId: state.movementId + 1,
       movement: { id: state.movementId + 1, kind: 'powerSwap', first: { ...notice.first }, second: { ...notice.second } },
     };
@@ -166,6 +170,7 @@ export function resolveSwap(state, notice) {
     awaitingTurn: true,
     cards: state.cards.map(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId
       ? hideHandCard(card) : card),
+    matchFlips: withoutSlotFlips(state, [target]),
     movementId: state.movementId + 1,
     movement: { id: state.movementId + 1, kind: 'swap', target: { ...target } },
   };
@@ -181,6 +186,7 @@ export function returnToLobby(state, players) {
     ...state,
     players,
     stage: 'lobby',
+    ...clearedMatchingState(),
     ...clearedPowerState(),
     cards: [],
     turnPlayerId: null,
