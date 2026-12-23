@@ -7,7 +7,7 @@ import { sameSlot } from './powerPolicy.js';
 export function clearedMatchingState() {
   return { matchAttempted: false, pendingMatch: null,
     matchFlips: /** @type {import('./gameClientState.js').MatchFlip[]} */ ([]),
-    matchFeedback: null, handLimitWarning: null, gameplayRequest: null };
+    matchFeedback: null, handLimitWarning: null };
 }
 
 /** @param {State} state */

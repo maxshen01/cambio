@@ -25,7 +25,7 @@ it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing
     playerId, source: 'discard', faceUp: true, cardId: 5, availablePower: null, placedHandSlotId: 1,
   } });
   expect(state.cards.filter(card => card.playerId === playerId)).toEqual([{ ...target, faceUp: false }]);
-  expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, turnPending: playerId === 'p1' });
+  expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, pendingRequest: playerId === 'p1' ? { action: 'drawCard', source: 'discard' } : null });
   expect(selectGameClient(state).permissions).toMatchObject({ canDraw: false, canReplace: false });
   state = reduce(state, { type: 'discardPileReceived', top: { cardId: 18 } });
   expect(state).toMatchObject({ matchAttempted: playerId === 'p1', discardTop: { cardId: 18 }, movement: null });
@@ -53,7 +53,7 @@ it.each(['missing', 'expired', 'different'])('uses the server discard when the r
   const win = result('won', 'p1', target);
   win.notice.discardTop = { cardId: 17 };
   state = reduce(state, win);
-  expect(state).toMatchObject({ discardTop: { cardId: 17 }, matchAttempted: true, gameplayRequest: { action: 'attemptMatch' } });
+  expect(state).toMatchObject({ discardTop: { cardId: 17 }, matchAttempted: true, pendingRequest: { action: 'attemptMatch' } });
   expect(state.cards.some(c => c.playerId === 'p1' && c.handSlotId === 1)).toBe(false);
   expect(state.matchFeedback.result.outcome).toBe('won');
 });
@@ -122,15 +122,15 @@ it('a gift moves cards facedown and waits for its own final penalty before clear
   expect(state.pendingMatch.stage).toBe('awaitingPenalty');
   expect(selectGameClient(state).view).toMatchObject({ giftPrompt: null, awaitingGiftPenalty: true });
   expect(selectGameClient(state).permissions.canGive).toBe(false);
-  expect(state.gameplayRequest.action).toBe('chooseCardToGive');
+  expect(state.pendingRequest.action).toBe('chooseCardToGive');
   state = reduce(state, penalty(ref('p4', 5)));
-  expect(state.gameplayRequest.action).toBe('chooseCardToGive');
+  expect(state.pendingRequest.action).toBe('chooseCardToGive');
   state = reduce(state, penalty(ref('p2', 5)));
   expect(state.pendingMatch).toBeNull();
   expect(selectGameClient(state).view.awaitingGiftPenalty).toBe(false);
-  expect(state.gameplayRequest.action).toBe('chooseCardToGive');
+  expect(state.pendingRequest.action).toBe('chooseCardToGive');
   state = reduce(state, { type: 'commandAcknowledged' });
-  expect(state.gameplayRequest).toBeNull();
+  expect(state.pendingRequest).toBeNull();
   expect(state.matchAttempted).toBe(true);
   expect(selectGameClient(state).permissions.canDraw).toBe(true);
 });
@@ -139,17 +139,15 @@ it('wrong match locks through its penalty; only its acknowledgement releases it'
   let state = reduce(active(), request());
   state = reduce(reduce(state, flip(ref('p3'))), result('ineligible', 'p4', ref('p3')));
   state = reduce(state, { type: 'handLimitWarningReceived', notice: { cardCount: 8, maxCards: 8 } });
-  expect(state.gameplayRequest.action).toBe('attemptMatch');
-  expect(state.turnPending).toBe(true);
+  expect(state.pendingRequest.action).toBe('attemptMatch');
   state = reduce(reduce(state, flip()), result());
-  expect(state.gameplayRequest.action).toBe('attemptMatch');
+  expect(state.pendingRequest.action).toBe('attemptMatch');
   state = reduce(state, penalty(ref('p4', 5)));
-  expect(state.turnPending).toBe(true);
+  expect(state.pendingRequest.action).toBe('attemptMatch');
   state = reduce(state, penalty());
-  expect(state.turnPending).toBe(true);
+  expect(state.pendingRequest.action).toBe('attemptMatch');
   state = reduce(state, { type: 'commandAcknowledged' });
-  expect(state.gameplayRequest).toBeNull();
-  expect(state.turnPending).toBe(false);
+  expect(state.pendingRequest).toBeNull();
 });
 
 it('a rejected attempt releases its request without consuming allowance or revealing a face', () => {
@@ -159,7 +157,7 @@ it('a rejected attempt releases its request without consuming allowance or revea
   expect(rejected.cards).toBe(before.cards);
   expect(rejected.matchFlips).toEqual([]);
   expect(rejected.matchAttempted).toBe(false);
-  expect(rejected.gameplayRequest).toBeNull();
+  expect(rejected.pendingRequest).toBeNull();
   expect(selectGameClient(rejected).permissions.canMatch).toBe(true);
 });
 
@@ -187,7 +185,7 @@ it.each(['abort', 'deal', 'loss'])('clears matching fields and ignores late noti
     loss: { type: 'connectionLost' },
   };
   state = reduce(state, actions[boundary]);
-  expect(state).toMatchObject({ matchAttempted: false, pendingMatch: null, matchFlips: [], matchFeedback: null, gameplayRequest: null, handLimitWarning: null });
+  expect(state).toMatchObject({ matchAttempted: false, pendingMatch: null, matchFlips: [], matchFeedback: null, pendingRequest: null, handLimitWarning: null });
   for (const action of [flip(), result(), penalty(), { type: 'handLimitWarningReceived', notice: { cardCount: 8, maxCards: 8 } }]) expect(reduce(state, action)).toBe(state);
 });
 

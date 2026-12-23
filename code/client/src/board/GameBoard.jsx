@@ -8,124 +8,45 @@ import { PowerControls } from './PowerControls.jsx';
 import { getSeatPosition } from './seatPosition.js';
 import { useCardArtwork } from '../cards/useCardArtwork.js';
 import { useCardMovements } from '../cards/useCardMovements.js';
-import { usePowerSelection } from './usePowerSelection.js';
-import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
+import { useBoardInteractions } from './useBoardInteractions.js';
 
-/** @typedef {{ resolving: boolean, prompt: import('../game/gameClientState.js').PowerPrompt | null,
- * peekTargets: import('../../../shared/protocol.js').CardView[],
- * pendingAction: import('../game/gameClientState.js').PowerAction | null,
- * canUse: boolean, canChooseTargets: boolean, canSkip: boolean, canFinishPeek: boolean,
- * onUse: () => void,
- * onChooseTargets: (target: import('../../../shared/protocol.js').HandSlotRef | import('../../../shared/protocol.js').HandSlotRef[] | import('../../../shared/protocol.js').PlayerSwap) => void,
- * onSkip: () => void, onFinishPeek: () => void }} BoardPower */
-/** @typedef {{ canMatch: boolean, canGive: boolean,
- * giftPrompt: { recipientPlayerId: string } | null, awaitingGiftPenalty: boolean,
- * request: import('../game/gameClientState.js').GameplayRequest | null,
- * flips: import('../game/gameClientState.js').MatchFlip[],
- * feedback: import('../game/gameClientState.js').GameClientState['matchFeedback'],
- * onMatch: (target: import('../../../shared/protocol.js').HandSlotRef) => void,
- * onGive: (target: import('../../../shared/protocol.js').HandSlotRef) => void }} BoardMatching */
-
-/** Display recipient-authorized hands and actions; empty positions reserve invisible space.
- * @param {{ players: import('../../../shared/protocol.js').PlayerSummary[],
- * cards: import('../../../shared/protocol.js').CardView[],
- * identity: import('../../../shared/protocol.js').PlayerIdentity,
- * turnPlayerId: string | null,
- * drawnCard: import('../../../shared/protocol.js').DrawnCardView | null,
- * discardTop: import('../../../shared/protocol.js').DiscardView | null,
- * movement: import('../game/gameClientState.js').GameClientState['movement'],
- * power?: BoardPower,
- * matching?: BoardMatching,
- * error?: import('../game/gameClientState.js').DisplayError | null,
- * warning?: import('../../../shared/protocol.js').HandLimitWarning | null,
- * canDraw: boolean, canDrawDiscard: boolean, canReplace: boolean, canDiscardDrawn: boolean,
- * onDraw: () => void, onDrawDiscard: () => void, onDiscard: () => void,
- * onSwap: (slot: import('../../../shared/protocol.js').HandSlotId) => void,
- * canReady: boolean, onReady: () => void }} props
+/** Compose the board from the selector's recipient view and command permissions.
+ * @param {import('./useBoardInteractions.js').BoardProps} props
  */
-export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, discardTop, movement, power, matching,
-  error = null, warning = null,
-  canDraw, canDrawDiscard, canReplace, canDiscardDrawn, onDraw, onDrawDiscard, onDiscard, onSwap, canReady, onReady }) {
+export function GameBoard(props) {
+  const { identity, view, permissions, actions } = props;
+  const { players, cards, turnPlayerId, drawnCard, discardTop, movement, powerPrompt: prompt,
+    powerPeekTargets: targets, matchFlips, matchFeedback, giftPrompt, awaitingGiftPenalty } = view;
+  const { canDraw, canDrawDiscard, canDiscardDrawn, canReady, canUsePower, canSkipPower, canFinishPowerPeek } = permissions;
+  const { resolveSlot, focusAction } = useBoardInteractions(props);
   const board = useRef(/** @type {HTMLElement | null} */ (null));
   const descriptionId = useId();
-  const ownDrawn = drawnCard?.playerId === identity.playerId && turnPlayerId === identity.playerId;
-  const giftPrompt = matching?.giftPrompt;
-  const giving = Boolean(giftPrompt || matching?.awaitingGiftPenalty);
   const artwork = useCardArtwork([...cards, ...(drawnCard ? [drawnCard] : [])]);
   // A new discard may still be loading while a draw or mandatory gift is in progress.
   const discardArtwork = useCardArtwork(discardTop ? [{ faceUp: true, cardId: discardTop.cardId }] : []);
-  const targets = power?.peekTargets ?? [];
   // Temporary hand artwork has its own gate; it must never blank an already decoded held card.
   const peekArtwork = useCardArtwork(targets);
-  const matchArtwork = useCardArtwork(matching?.flips.map(flip => flip.card) ?? []);
-  const displayedCards = cards.map(card => {
-    const target = targets.find(target => target.playerId === card.playerId && target.handSlotId === card.handSlotId);
-    return target && (!target.faceUp || peekArtwork.ready) ? target : card;
-  });
-  const prompt = ownDrawn ? power?.prompt ?? null : null;
-  const finishing = prompt?.stage === 'viewingPeek' && power?.canFinishPeek && !giving;
-  useEffect(() => {
-    if (finishing && artwork.ready) {
-      const first = board.current?.querySelector('button[data-card-action="finishPeek"]:enabled');
-      if (first instanceof HTMLButtonElement) first.focus();
-    }
-  }, [finishing, artwork.ready]);
-  const selection = usePowerSelection({ prompt, cards, ownerId: identity.playerId, turnPlayerId,
-    drawnPlayerId: drawnCard?.playerId, canChooseTargets: Boolean(power?.canChooseTargets),
-    pendingAction: power?.pendingAction, onChooseTargets: power?.onChooseTargets });
-  const selectionMode = selection.active;
-  useEffect(() => {
-    if (selectionMode && power?.canChooseTargets && artwork.ready) {
-      const first = board.current?.querySelector('button[data-card-action="peek"]:enabled, button[data-card-action="swap"]:enabled');
-      if (first instanceof HTMLButtonElement) first.focus();
-    }
-  }, [selectionMode, power?.canChooseTargets, artwork.ready]);
-  useEffect(() => {
-    if (giving && matching?.canGive && artwork.ready) {
-      const first = board.current?.querySelector('button[data-card-action="give"]:enabled');
-      if (first instanceof HTMLButtonElement) first.focus();
-    }
-  }, [giving, matching?.canGive, artwork.ready]);
-  /** Resolve each hand's interaction without mixing power rules into JSX.
-   * @param {string} playerId
-   * @returns {import('./HandSlot.jsx').HandAction}
+  const matchArtwork = useCardArtwork(matchFlips.map(flip => flip.card));
+
+  /** Temporary artwork can replace a face but never creates an occupied slot.
+   * @param {import('../../../shared/protocol.js').HandSlotRef} target
+   * @returns {import('./HandSlot.jsx').SlotView}
    */
-  function handActionMode(playerId) {
-    if (finishing) return 'finishPeek';
-    if (selectionMode && selection.policy) {
-      return allowsPowerTargetOwner(selection.policy, playerId, identity.playerId) ? selection.policy.kind : 'none';
-    }
-    if (power?.resolving) return 'none';
-    if (giving) return playerId === identity.playerId ? 'give' : 'none';
-    if (ownDrawn) return playerId === identity.playerId ? 'replace' : 'none';
-    if (matching && discardTop && turnPlayerId) return 'match';
-    return playerId === identity.playerId && !power?.resolving && turnPlayerId ? 'replace' : 'none';
+  function slotFor(target) {
+    const { card, peek, flip, interaction } = resolveSlot(target);
+    const ghost = Boolean(flip && !card);
+    const baseline = card && peek && (!peek.faceUp || peekArtwork.ready) ? peek : card;
+    const display = flip && matchArtwork.ready ? flip.card : baseline ?? (ghost ? { faceUp: false } : null);
+    return { ...target, display: artwork.ready ? display : null, ghost,
+      flipId: flip?.id, showFlip: Boolean(flip && matchArtwork.ready), interaction };
   }
-  /** @param {import('./HandSlot.jsx').HandAction} mode */
-  function canAct(mode) {
-    if (mode === 'finishPeek') return true;
-    return mode === 'peek' || mode === 'swap' ? Boolean(power?.canChooseTargets)
-      : mode === 'give' ? Boolean(matching?.canGive) : mode === 'match' ? Boolean(matching?.canMatch) : canReplace;
-  }
-  /** @param {string} playerId @param {import('../../../shared/protocol.js').HandSlotId} handSlotId */
-  function actOnCard(playerId, handSlotId) {
-    const mode = handActionMode(playerId);
-    const target = { playerId, handSlotId };
-    if (mode === 'finishPeek') {
-      if (targets.some(card => card.faceUp && card.playerId === playerId && card.handSlotId === handSlotId)) {
-        power?.onFinishPeek();
-      }
-    } else if (mode === 'peek' || mode === 'swap') selection.selectTarget(target);
-    else if (mode === 'give') matching?.onGive(target);
-    else if (mode === 'match') matching?.onMatch(target);
-    else if (mode === 'replace') onSwap(handSlotId);
-  }
-  /** @param {string} playerId */
-  function selectedSlots(playerId) {
-    if (selectionMode) return selection.selectedSlotsFor(playerId);
-    const request = matching?.request;
-    return request?.target?.playerId === playerId && ['attemptMatch', 'chooseCardToGive'].includes(request.action) ? [request.target.handSlotId] : [];
-  }
+
+  useEffect(() => {
+    if (!focusAction || !artwork.ready) return;
+    const first = board.current?.querySelector(`button[data-card-action="${focusAction}"]:enabled`);
+    if (first instanceof HTMLButtonElement) first.focus();
+  }, [focusAction, artwork.ready]);
+
   const pilesReady = artwork.ready && discardArtwork.ready;
   const loading = !pilesReady || !peekArtwork.ready || !matchArtwork.ready;
   useCardMovements(board, movement, pilesReady, movement?.kind === 'powerSwap' && !drawnCard);
@@ -141,35 +62,26 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
       <ol className="setup-players" aria-label="Players and hands">
         {players.map(player => (
           <PlayerHand key={player.playerId} player={player}
-            cards={displayedCards.filter(card => card.playerId === player.playerId)}
-            position={getSeatPosition(player.seatId, identity.seatId)}
-            isCurrentTurn={player.playerId === turnPlayerId} showReadiness={!turnPlayerId}
-            artworkReady={artwork.ready}
-            actionMode={handActionMode(player.playerId)}
-            canAct={canAct(handActionMode(player.playerId))}
-            selectedSlots={selectedSlots(player.playerId)} peekTargets={targets} descriptionId={descriptionId}
-            matchFlips={matching?.flips.filter(flip => flip.card.playerId === player.playerId)} matchArtworkReady={matchArtwork.ready}
-            whoFlipped={matching?.feedback?.result.whoFlipped}
-            selectionBlocked={selectionMode && selection.isHandBlocked(player.playerId)}
-            onAction={slot => actOnCard(player.playerId, slot)} />
+            position={getSeatPosition(player.seatId, identity.seatId)} turnPlayerId={turnPlayerId}
+            slotFor={slotFor} descriptionId={descriptionId} flipped={matchFeedback?.result.whoFlipped === player.playerId} />
         ))}
       </ol>
       <CardPiles artworkReady={artwork.ready} drawnCard={drawnCard} discardTop={discardArtwork.ready ? discardTop : null}
-        highlightDrawn={Boolean(prompt) && !giving}
-        canUsePower={Boolean(power?.canUse)} onUsePower={power?.onUse}
+        highlightDrawn={Boolean(prompt)}
+        canUsePower={canUsePower} onUsePower={actions.usePower}
         drawerName={drawer?.displayName} canDraw={canDraw} canDrawDiscard={canDrawDiscard} canDiscardDrawn={canDiscardDrawn}
-        onDraw={onDraw} onDrawDiscard={onDrawDiscard} onDiscard={onDiscard} />
+        onDraw={actions.drawFromDeck} onDrawDiscard={actions.drawFromDiscard} onDiscard={actions.discardDrawnCard} />
       {turnPlayerId && <BoardAdvice descriptionId={descriptionId} context={{
-        playerId: identity.playerId, prompt: prompt?.stage === 'viewingPeek' && !finishing ? null : prompt,
-        error, warning, feedback: matching?.feedback ?? null,
-        gift: giftPrompt ? 'awaitingGift' : matching?.awaitingGiftPenalty ? 'awaitingPenalty' : null,
+        playerId: identity.playerId, prompt: prompt?.stage === 'viewingPeek' && !canFinishPowerPeek ? null : prompt,
+        error: view.error, warning: view.handLimitWarning, feedback: matchFeedback,
+        gift: giftPrompt ? 'awaitingGift' : awaitingGiftPenalty ? 'awaitingPenalty' : null,
         recipientName: players.find(player => player.playerId === giftPrompt?.recipientPlayerId)?.displayName ?? 'the matched player',
       }} />}
-      {!giving && power && <PowerControls prompt={prompt} descriptionId={descriptionId}
-        canUse={power.canUse && artwork.ready}
-        canSkip={power.canSkip}
-        onUse={power.onUse} onSkip={power.onSkip} />}
-      <GameControls canReady={canReady && artwork.ready} onReady={onReady} />
+      <PowerControls prompt={prompt} descriptionId={descriptionId}
+        canUse={canUsePower && artwork.ready}
+        canSkip={canSkipPower}
+        onUse={actions.usePower} onSkip={actions.skipPower} />
+      <GameControls canReady={canReady && artwork.ready} onReady={actions.toggleReady} />
     </section>
   );
 }

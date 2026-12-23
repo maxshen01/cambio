@@ -37,7 +37,7 @@ it('blocks direct discard immediately when a powered draw arrives before React r
     actions.usePower();
   });
   expect(socket.emissions.map(entry => entry.event)).toEqual(['joinRoom', 'drawCard', 'usePower']);
-  expect(result.current.state.gameplayRequest).toEqual({ action: 'usePower' });
+  expect(result.current.state.pendingRequest).toEqual({ action: 'usePower' });
 });
 
 it.each([
@@ -105,9 +105,8 @@ it.each([null, { cardId: 8 }])('retains public discard draws through pile update
   act(() => result.current.actions.replaceHandCard(1));
   expect(result.current.permissions).toMatchObject({ canReplace: false, canDiscardDrawn: false });
   act(() => socket.receive('discardPileUpdated', { top }));
-  expect(result.current.state.turnPending).toBe(true);
   expect(result.current.state.drawnCard).toEqual(notice);
-  expect(result.current.state.gameplayRequest).toEqual({ action: 'swapDrawnCard', target: { playerId: 'p1', handSlotId: 1 } });
+  expect(result.current.state.pendingRequest).toEqual({ action: 'swapDrawnCard', target: { playerId: 'p1', handSlotId: 1 } });
   act(() => socket.reject({ code: 'INVALID_TARGET', message: 'Try again' }));
   expect(result.current.permissions).toMatchObject({ canReplace: true, canDiscardDrawn: false });
   expect(result.current.state.drawnCard).toEqual(notice);
@@ -145,9 +144,9 @@ it('guards same-render requests, retains a rejected board, and holds the lock th
   const { socket, result } = hook();
   act(() => { result.current.actions.drawFromDeck(); result.current.actions.drawFromDeck(); });
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toHaveLength(1);
-  expect(result.current).toMatchObject({ state: { turnPending: true, gameplayRequest: { action: 'drawCard', source: 'deck' }, drawnCard: null }, permissions: { canDraw: false } });
+  expect(result.current).toMatchObject({ state: { pendingRequest: { action: 'drawCard', source: 'deck' }, drawnCard: null }, permissions: { canDraw: false } });
   act(() => socket.reject({ code: 'DECK_EMPTY', message: 'Empty' }));
-  expect(result.current).toMatchObject({ state: { turnPending: false, gameplayRequest: null, drawnCard: null }, permissions: { canDraw: true } });
+  expect(result.current).toMatchObject({ state: { pendingRequest: null, drawnCard: null }, permissions: { canDraw: true } });
   act(() => result.current.actions.drawFromDeck());
   act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null }));
   act(() => socket.accept());
@@ -161,12 +160,12 @@ it('guards same-render requests, retains a rejected board, and holds the lock th
   expect(result.current.permissions.canDiscardDrawn).toBe(true);
   act(() => result.current.actions.discardDrawnCard());
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 6 } }));
-  expect(result.current.state.gameplayRequest).toEqual({ action: 'discardDrawnCard' });
+  expect(result.current.state.pendingRequest).toEqual({ action: 'discardDrawnCard' });
   expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: { cardId: 6 } }, permissions: { canDraw: false, canReplace: false, canDiscardDrawn: false } });
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest.action).toBe('discardDrawnCard');
   act(() => socket.accept());
-  expect(result.current).toMatchObject({ state: { turnPending: false, gameplayRequest: null, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
+  expect(result.current).toMatchObject({ state: { pendingRequest: null, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
   expect(result.current.state.cards.every(card => !('cardId' in card))).toBe(true);
 });
 
@@ -182,7 +181,7 @@ it('retains authorized opponent faces, keeps discard updates separate, and clean
   const late = ['cardDrawn', 'discardPileUpdated', 'cardSwapped'].map(event => [...socket.listeners.get(event)][0]);
   act(() => socket.disconnect());
   act(() => { late[0]({ playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }); late[1]({ top: { cardId: 7 } }); });
-  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: null, turnPending: false, movement: null } });
+  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: null, pendingRequest: null, movement: null } });
   unmount();
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   act(() => late[2]({ kind: 'drawn', target: { playerId: 'p1', handSlotId: 1 } }));

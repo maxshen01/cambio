@@ -3,8 +3,7 @@ import {
   applyDeal, beginTurn, clearDisconnectedSession, confirmReadiness,
   receiveDrawnCard, resolveDiscard, resolveSwap, returnToLobby,
 } from './gameTransitions.js';
-import { clearedPowerState, activatePower, receivePowerPeek,
-  requestPowerAction } from './powerTransitions.js';
+import { clearedPowerState, activatePower, receivePowerPeek } from './powerTransitions.js';
 import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
   receivePenalty, receiveHandLimitWarning, expireMatchReveal } from './matchTransitions.js';
 import { initialGameClientState } from './gameClientState.js';
@@ -21,7 +20,7 @@ export function gameClientReducer(state, action) {
     case 'connectionEstablished':
       return { ...state, connection: 'connected', error: null };
     case 'connectionFailed':
-      return { ...state, ...clearedPowerState(), ...clearedMatchingState(), connection: 'failed', joinPending: false, readyPending: false, turnPending: false,
+      return { ...state, ...clearedPowerState(), ...clearedMatchingState(), connection: 'failed', joinPending: false, readyPending: false, pendingRequest: null,
         error: { code: 'CONNECTION_FAILED', message: 'Unable to connect to the server.' } };
     case 'commandTimedOut':
       return { ...clearDisconnectedSession(state), error: { code: 'COMMAND_TIMEOUT',
@@ -51,12 +50,8 @@ export function gameClientReducer(state, action) {
       return confirmReadiness(state, action.playerId, action.isReady);
     case 'turnChanged':
       return beginTurn(state, action.playerId);
-    case 'gameplayRequested': {
-      const powerAction = ['usePower', 'choosePowerTargets', 'choosePowerSwap', 'skipPower', 'finishPowerPeek'].includes(action.request.action)
-        ? /** @type {import('./gameClientState.js').PowerAction} */ (action.request.action) : null;
-      const next = powerAction ? requestPowerAction(state, powerAction) : { ...state, turnPending: true, error: null };
-      return { ...next, gameplayRequest: action.request };
-    }
+    case 'gameplayRequested':
+      return { ...state, pendingRequest: action.request, error: null };
     case 'matchFlipReceived': return receiveMatchFlip(state, action.card);
     case 'matchResultReceived': return receiveMatchResult(state, action.notice);
     case 'cardGivenReceived': return receiveCardGiven(state, action.notice);
@@ -65,7 +60,7 @@ export function gameClientReducer(state, action) {
     case 'matchFeedbackExpired':
       return state.matchFeedback?.id === action.id ? { ...state, matchFeedback: null } : state;
     case 'matchRevealExpired': return expireMatchReveal(state, action.id);
-    case 'matchingSessionEnded': return { ...state, ...clearedMatchingState(), turnPending: false };
+    case 'matchingSessionEnded': return { ...state, ...clearedMatchingState(), pendingRequest: null };
     case 'drawnCardReceived':
       return receiveDrawnCard(state, action.card);
     case 'discardPileReceived':
@@ -79,9 +74,9 @@ export function gameClientReducer(state, action) {
     case 'readyRequested':
       return { ...state, readyPending: true, error: null };
     case 'commandAcknowledged': {
-      const swap = action.next === 'awaitingSwap' && state.gameplayRequest?.action === 'finishPowerPeek'
+      const swap = action.next === 'awaitingSwap' && state.pendingRequest?.action === 'finishPowerPeek'
         && state.powerPrompt?.stage === 'viewingPeek';
-      return { ...state, readyPending: false, turnPending: false, gameplayRequest: null, pendingPowerAction: null,
+      return { ...state, readyPending: false, pendingRequest: null,
         powerPrompt: swap && state.powerPrompt ? { ...state.powerPrompt, stage: 'awaitingSwap' } : state.powerPrompt,
         powerPeekTargets: swap ? [] : state.powerPeekTargets };
     }
@@ -89,7 +84,7 @@ export function gameClientReducer(state, action) {
       if (state.connection !== 'connected') return state;
       const stale = action.error.code === 'INVALID_NAME' && state.joinPending
         && state.submittedNameRevision !== state.nameRevision;
-      return { ...state, gameplayRequest: null, pendingPowerAction: null, joinPending: false, readyPending: false, turnPending: false,
+      return { ...state, joinPending: false, readyPending: false, pendingRequest: null,
         error: stale ? state.error : action.error };
     }
   }

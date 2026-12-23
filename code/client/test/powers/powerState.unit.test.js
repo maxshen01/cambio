@@ -31,12 +31,12 @@ function viewing() {
 
 it('offers before resolution without blocking replacement, and preserves the offer through activation', () => {
   const offered = drawPower('selfPeek');
-  expect(offered.gameplayRequest).toBeNull();
+  expect(offered.pendingRequest).toBeNull();
   expect(offered.powerPrompt).toEqual({ power: 'selfPeek', stage: 'awaitingChoice' });
   expect(offered.resolvingPower).toBe(false);
   expect(selectGameClient(offered).permissions).toMatchObject({ canUsePower: true, canSkipPower: true, canReplace: true, canDiscardDrawn: false });
   const pending = reduce(offered, gameplayRequested({ action: 'usePower' }));
-  expect(pending.gameplayRequest).toEqual({ action: 'usePower' });
+  expect(pending.pendingRequest).toEqual({ action: 'usePower' });
   expect(pending.powerPrompt).toBe(offered.powerPrompt);
   expect(selectGameClient(pending).permissions.canReplace).toBe(false);
   expect(reduce(pending, { ...reveal, notice: activation('blindSwap') })).toBe(pending);
@@ -110,7 +110,7 @@ it('Jack retains the held card until discard and preserves its exchange through 
   state = reduce(state, { type: 'turnChanged', playerId: 'p2' });
   expect(state.movement).toBe(movement);
   state = acknowledge(state);
-  expect(state.gameplayRequest).toBeNull();
+  expect(state.pendingRequest).toBeNull();
 });
 
 it.each(['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap'])(
@@ -122,7 +122,7 @@ it.each(['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap'])
     // Simulate a forced protocol request that the normal controls prevent.
     const forced = reduce(offered, gameplayRequested({ action: 'discardDrawnCard' }));
     const rejected = reduce(forced, { type: 'commandRejected', error: { code: 'POWER_CHOICE_REQUIRED', message: 'Choose' } });
-    expect(rejected.gameplayRequest).toBeNull();
+    expect(rejected.pendingRequest).toBeNull();
     expect(rejected.drawnCard).toBe(offered.drawnCard);
     expect(rejected.powerPrompt).toBe(offered.powerPrompt);
     expect(selectGameClient(rejected).permissions).toMatchObject({ canUsePower: true, canSkipPower: true, canReplace: true });
@@ -130,7 +130,7 @@ it.each(['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap'])
     const notice = activation(power);
     const active = acknowledge(reduce(pending, { type: 'powerActivated', notice }));
     expect(active).toMatchObject({
-      gameplayRequest: null, turnPending: false, resolvingPower: true,
+      pendingRequest: null, resolvingPower: true,
       powerPrompt: { power, stage: 'awaitingTargets' },
     });
     expect(active.discardTop).toBe(offered.discardTop);
@@ -177,7 +177,7 @@ it.each([
   { type: 'connectionLost' },
 ])('clears power state and ignores late notifications after $type', action => {
   const state = reduce(viewing(), action);
-  expect(state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null });
+  expect(state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingRequest: null });
   for (const late of [reveal, result]) expect(reduce(state, late)).toBe(state);
   if (action.type === 'discardPileReceived') {
     expect(state.drawnCard).toBeNull();
@@ -245,17 +245,16 @@ it('activation confirms target selection once, preserving piles, hands, and move
   expect(reduce(before, result)).toBe(before);
   const pending = reduce(before, gameplayRequested({ action: 'usePower' }));
   const revealed = reduce(pending, reveal);
-  expect(revealed.gameplayRequest.action).toBe('usePower');
+  expect(revealed.pendingRequest.action).toBe('usePower');
   const activated = acknowledge(revealed);
-  expect(activated.gameplayRequest).toBeNull();
+  expect(activated.pendingRequest).toBeNull();
   expect(activated.powerPrompt.stage).toBe('awaitingTargets');
-  expect(activated.turnPending).toBe(false);
   expect(activated.cards).toBe(before.cards);
   expect(activated.discardTop).toBe(before.discardTop);
   expect(activated.movement).toBe(before.movement);
   for (const action of ['choosePowerTargets', 'skipPower']) {
     const locked = reduce(activated, gameplayRequested({ action }));
-    expect(locked.gameplayRequest).toEqual({ action });
+    expect(locked.pendingRequest).toEqual({ action });
     expect(reduce(locked, reveal)).toBe(locked);
   }
 });

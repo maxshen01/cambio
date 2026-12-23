@@ -25,7 +25,7 @@ for (const reason of ['PLAYER_DISCONNECTED', 'SERVER_ERROR']) {
   it(`${reason} clears cards, movements and action locks while preserving the local seat`, () => {
     const { socket, result, players, unmount } = activeClient();
     act(() => result.current.actions.discardDrawnCard());
-    expect(result.current.state.turnPending).toBe(true);
+    expect(result.current.state.pendingRequest.action).toBe('discardDrawnCard');
     const lobby = { players: reason === 'PLAYER_DISCONNECTED' ? players.slice(0, 3) : players };
     if (reason === 'PLAYER_DISCONNECTED') {
       act(() => socket.receive('playerDisconnected', { players: players.map(player =>
@@ -37,7 +37,7 @@ for (const reason of ['PLAYER_DISCONNECTED', 'SERVER_ERROR']) {
     act(() => socket.receive('gameAborted', { reason, ...(reason === 'PLAYER_DISCONNECTED' ? { playerId: 'p4' } : {}), lobby }));
     expect(result.current.state).toMatchObject({ connection: 'connected', identity: { playerId: 'p1', seatId: 1 },
       stage: 'lobby', players: lobby.players, cards: [], drawnCard: null, discardTop: null, turnPlayerId: null,
-      movement: null, turnPending: false, readyPending: false, joinPending: false, awaitingTurn: false, error: null });
+      movement: null, pendingRequest: null, readyPending: false, joinPending: false, awaitingTurn: false, error: null });
     act(() => result.current.actions.toggleReady());
     expect(socket.emissions.at(-1).event).toBe('ready');
     act(() => socket.emissions[1].ack({ ok: false, error: { code: 'NOT_YOUR_TURN', message: 'Stale' } }));

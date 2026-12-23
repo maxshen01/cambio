@@ -120,18 +120,16 @@ it('another player result, draw, turn, penalty, warning, or unrelated error cann
     socket.emissions[0].ack({ ok: false, error: { code: 'INVALID_POWER_TARGET', message: 'Unrelated' } });
     actions.attemptMatch(ref('p3'));
   });
-  expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest.action).toBe('attemptMatch');
   expect(commands(socket)).toHaveLength(1);
   act(() => match(socket));
-  expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
+  expect(result.current.state.pendingRequest.action).toBe('attemptMatch');
   act(() => { penalty(socket, ref('p4', 5)); actions.attemptMatch(ref('p3')); });
   expect(commands(socket)).toHaveLength(1);
   act(() => penalty(socket));
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest.action).toBe('attemptMatch');
   act(() => socket.accept());
-  expect(result.current.state.gameplayRequest).toBeNull();
-  expect(result.current.state.turnPending).toBe(false);
+  expect(result.current.state.pendingRequest).toBeNull();
 });
 
 it('matching broadcasts cannot unlock a pending deck draw or replacement', () => {
@@ -156,10 +154,10 @@ it('matching broadcasts cannot unlock a pending deck draw or replacement', () =>
     socket.receive('cardSwapped', { kind: 'drawn', target: ref('p1') });
     socket.receive('discardPileUpdated', { top: { cardId: 5 } });
   });
-  expect(result.current.state.gameplayRequest.action).toBe('swapDrawnCard');
+  expect(result.current.state.pendingRequest.action).toBe('swapDrawnCard');
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
   act(() => socket.accept());
-  expect(result.current.state.gameplayRequest).toBeNull();
+  expect(result.current.state.pendingRequest).toBeNull();
   expect(result.current.permissions.canMatch).toBe(true);
   act(() => actions.attemptMatch(ref()));
   expect(commands(socket).at(-1).event).toBe('attemptMatch');
@@ -190,7 +188,7 @@ it('mandatory gifts guard own targets and hold the shared lock through the recip
   expect(result.current.permissions.canGive).toBe(true);
   act(() => actions.chooseCardToGive(ref('p1', 2)));
   act(() => socket.receive('cardGiven', { from: ref('p1', 2), to: ref(), card: { ...ref(), faceUp: false, cardId: 88 } }));
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest).toEqual({ action: 'chooseCardToGive', target: ref('p1', 2) });
   act(() => { penalty(socket, ref('p4', 5)); actions.drawFromDeck(); actions.chooseCardToGive(ref('p1')); });
   expect(commands(socket)).toHaveLength(3);
   act(() => penalty(socket, ref('p2', 5)));
@@ -210,10 +208,10 @@ it('a wrong result after reveal expiry waits for its penalty and starts fresh fe
   });
   expect(result.current.state.matchFlips).toEqual([]);
   act(() => socket.receive('matchResult', { target: ref(), whoFlipped: 'p1', outcome: 'wrong', giftRequired: false }));
-  expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
+  expect(result.current.state.pendingRequest.action).toBe('attemptMatch');
   act(() => penalty(socket, ref('p1', 5)));
   act(() => socket.accept());
-  expect(result.current.state.gameplayRequest).toBeNull();
+  expect(result.current.state.pendingRequest).toBeNull();
   expect(result.current.state.matchAttempted).toBe(true);
   const first = result.current.state.matchFeedback;
   act(() => {
@@ -262,7 +260,7 @@ it.each(['abort', 'deal', 'loss'])('cleans requests, reveals, timers, and late c
   const before = result.current.state;
   act(() => { saved({ ...ref(), faceUp: true, cardId: 5 }); vi.advanceTimersByTime(2000); });
   expect(result.current.state).toBe(before);
-  expect(result.current.state).toMatchObject({ matchFlips: [], pendingMatch: null, gameplayRequest: null, matchFeedback: null });
+  expect(result.current.state).toMatchObject({ matchFlips: [], pendingMatch: null, pendingRequest: null, matchFeedback: null });
   expect(commands(socket)).toHaveLength(2);
   unmount();
 });
@@ -306,9 +304,9 @@ it('unrelated matching results/errors cannot release a power activation or erase
     actions.usePower(); actions.attemptMatch(ref());
   });
   expect(commands(socket).map(item => item.event)).toEqual(['usePower']);
-  expect(result.current.state).toMatchObject({ pendingPowerAction: 'usePower', turnPending: true });
+  expect(result.current.state).toMatchObject({ pendingRequest: { action: 'usePower' } });
   act(() => socket.receive('powerActivated', { playerId: 'p1', power: 'selfPeek', cardId: 7 }));
   act(() => socket.accept());
-  expect(result.current.state.gameplayRequest).toBeNull();
+  expect(result.current.state.pendingRequest).toBeNull();
   expect(result.current.permissions.canChoosePowerTargets).toBe(true);
 });

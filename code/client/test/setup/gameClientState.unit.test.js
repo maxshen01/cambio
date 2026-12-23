@@ -81,14 +81,14 @@ it('activation removes opening faces even if a local readiness notice was not re
 it('loss clears private and pending state and cannot be undone by late events or requests', () => {
   const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
   const lost = gameClientReducer({
-    ...memorization, joinPending: true, readyPending: true, turnPending: true, awaitingTurn: true,
+    ...memorization, joinPending: true, readyPending: true, pendingRequest: { action: 'drawCard', source: 'deck' }, awaitingTurn: true,
     drawnCard: { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }, discardTop: { cardId: 8 },
     movement: { id: 1, kind: 'draw', source: 'deck' },
   }, { type: 'connectionLost' });
   expect(lost).toMatchObject({
     connection: 'lost', identity: null, players: [], cards: [], stage: 'lobby', turnPlayerId: null,
     drawnCard: null, discardTop: null, movement: null,
-    joinPending: false, readyPending: false, turnPending: false, awaitingTurn: false,
+    joinPending: false, readyPending: false, pendingRequest: null, awaitingTurn: false,
   });
   for (const action of [
     { type: 'connectionEstablished' },

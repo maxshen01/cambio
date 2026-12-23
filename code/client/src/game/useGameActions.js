@@ -6,7 +6,7 @@ import { createCommandDispatcher } from './gameRequests.js';
 import { selectGameClient } from './gameSelectors.js';
 import { getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
 
-/** Commands share the same session locks used by incoming confirmations and cleanup.
+/** Check actions against the latest synchronous state, including earlier commands in this render.
  * @param {{ socket: import('./sessionControl.js').GameSocket,
  * dispatch: import('./sessionControl.js').ClientDispatch,
  * session: import('./sessionControl.js').SessionRef }} options

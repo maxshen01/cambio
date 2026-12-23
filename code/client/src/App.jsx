@@ -12,11 +12,10 @@ import { preloadCardArtwork } from './cards/cardArtwork.js';
 export function App({ socket }) {
   useEffect(() => { void preloadCardArtwork(); }, []);
   const { state, view, permissions, actions } = useGameClient(socket);
-  const { identity, players, error, stage, cards, turnPlayerId, drawnCard, discardTop, movement } = state;
+  const { identity, players, error, stage } = state;
   const { connectionLost, localPlayer, joined, connectionStatus } = view;
-  const { canJoin, canReady, canRetry, canDraw, canDrawDiscard, canReplace, canDiscardDrawn } = permissions;
-  const { joinLobby, notifyNameChanged, toggleReady, retryConnection,
-    drawFromDeck, drawFromDiscard, discardDrawnCard, replaceHandCard } = actions;
+  const { canJoin, canReady, canRetry } = permissions;
+  const { joinLobby, notifyNameChanged, toggleReady, retryConnection } = actions;
   const showJoinDialog = !joined;
 
   return (
@@ -25,19 +24,7 @@ export function App({ socket }) {
         <h1 className="lobby__title">{stage !== 'lobby' ? 'Cambio' : 'Cambio lobby'}</h1>
         {!showJoinDialog && stage !== 'active' && error && <p className="lobby__error" role="alert">{error.message}</p>}
         {stage !== 'lobby' && identity ? (
-          <GameBoard players={players} cards={cards} identity={identity} turnPlayerId={turnPlayerId}
-            error={error} warning={view.handLimitWarning}
-            drawnCard={drawnCard} discardTop={discardTop} movement={movement} canDraw={canDraw}
-            matching={{ canMatch: permissions.canMatch, canGive: permissions.canGive,
-              giftPrompt: view.giftPrompt, awaitingGiftPenalty: view.awaitingGiftPenalty,
-              request: state.gameplayRequest, flips: view.matchFlips, feedback: view.matchFeedback,
-              onMatch: actions.attemptMatch, onGive: actions.chooseCardToGive }}
-            power={{ resolving: state.resolvingPower, prompt: state.powerPrompt, peekTargets: view.powerPeekTargets,
-              pendingAction: state.pendingPowerAction, canUse: permissions.canUsePower, canChooseTargets: permissions.canChoosePowerTargets || permissions.canChoosePowerSwap,
-              canSkip: permissions.canSkipPower, canFinishPeek: permissions.canFinishPowerPeek,
-              onUse: actions.usePower, onChooseTargets: actions.choosePowerTargets, onSkip: actions.skipPower, onFinishPeek: actions.finishPowerPeek }}
-            canDrawDiscard={canDrawDiscard} canReplace={canReplace} canDiscardDrawn={canDiscardDrawn}
-            onDraw={drawFromDeck} onDrawDiscard={drawFromDiscard} onDiscard={discardDrawnCard} onSwap={replaceHandCard} canReady={canReady} onReady={toggleReady} />
+          <GameBoard identity={identity} view={view} permissions={permissions} actions={actions} />
         ) : <LobbyScreen players={players} localSeatId={identity?.seatId}
           isReady={localPlayer?.isReady ?? false} canReady={canReady} onReady={toggleReady} />}
       </div>

@@ -29,7 +29,7 @@ it.each(['onePeekSwap', 'twoPeekSwap'])('%s keeps faces hidden on an inconsisten
   expect(result.current.permissions).toMatchObject({
     canFinishPowerPeek: false, canSkipPower: false, canChoosePowerSwap: false,
   });
-  expect(result.current.state.gameplayRequest?.action).toBe('finishPowerPeek');
+  expect(result.current.state.pendingRequest?.action).toBe('finishPowerPeek');
 });
 
 it('blocks same-burst swap and Skip until peek completion is acknowledged', () => {
@@ -62,7 +62,7 @@ it('blocks same-burst swap and Skip until peek completion is acknowledged', () =
   act(() => actions.choosePowerSwap(pair));
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets', 'finishPowerPeek', 'choosePowerSwap']);
   act(() => finish({ ok: false, error: { code: 'POWER_NOT_AVAILABLE', message: 'Stale' } }));
-  expect(result.current.state.gameplayRequest.action).toBe('choosePowerSwap');
+  expect(result.current.state.pendingRequest.action).toBe('choosePowerSwap');
   act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry' }));
   expect(result.current.state.powerPeekTargets).toEqual([]);
   expect(result.current.permissions).toMatchObject({ canChoosePowerSwap: true, canFinishPowerPeek: false });
@@ -124,7 +124,7 @@ it('activation and confirmation use one immediate lock and ignore duplicate reve
     old.choosePowerTargets({ playerId: 'p1', handSlotId: 3 }); old.skipPower(); old.usePower();
   });
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets']);
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest.action).toBe('choosePowerTargets');
   act(() => socket.receive('powerPeekResult', peek));
   act(() => socket.accept());
   expect(result.current.permissions.canFinishPowerPeek).toBe(true);
@@ -174,7 +174,9 @@ it('keeps peek faces visible until closed, hides them while closing, restores on
   act(() => result.current.actions.finishPowerPeek());
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
   expect(result.current.state.powerPeekTargets).toEqual([]);
-  expect(result.current.state.pendingPowerAction).toBeNull();
+  expect(result.current.state.pendingRequest).toEqual({ action: 'finishPowerPeek' });
+  act(() => socket.accept('turnComplete'));
+  expect(result.current.state.pendingRequest).toBeNull();
   expect(result.current.permissions.canDraw).toBe(false);
 });
 
@@ -201,7 +203,7 @@ it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/
     revealPeek(socket);
   });
   expect(commands(socket)).toEqual([]);
-  expect(result.current.state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null });
+  expect(result.current.state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingRequest: null });
 });
 
 it('cleans all StrictMode listeners and ignores saved callbacks after unmount/socket replacement', () => {

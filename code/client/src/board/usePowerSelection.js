@@ -1,17 +1,16 @@
 // Local power selections commit on the final valid click, with synchronous burst guards.
 import { useEffect, useRef, useState } from 'react';
-import { getPowerSelectionPolicy, isPowerTargetAllowed, sameSlot } from '../game/powerPolicy.js';
+import { getPowerSelectionPolicy, sameSlot } from '../game/powerPolicy.js';
 
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef */
 
 /** Keep draft selection lifecycle separate from board layout and server-owned state.
  * @param {{ prompt: import('../game/gameClientState.js').PowerPrompt | null,
- * cards: import('../../../shared/protocol.js').CardView[], ownerId: string,
  * turnPlayerId: string | null, drawnPlayerId: string | undefined,
- * canChooseTargets: boolean, pendingAction: import('../game/gameClientState.js').PowerAction | null | undefined,
- * onChooseTargets: ((target: HandSlotRef | HandSlotRef[] | import('../../../shared/protocol.js').PlayerSwap) => void) | undefined }} options
+ * canChooseTargets: boolean, pendingAction: import('../game/gameClientState.js').GameplayRequest['action'] | null | undefined,
+ * onChooseTargets: import('./useBoardInteractions.js').BoardProps['actions']['choosePowerTargets'] }} options
  */
-export function usePowerSelection({ prompt, cards, ownerId, turnPlayerId, drawnPlayerId,
+export function usePowerSelection({ prompt, turnPlayerId, drawnPlayerId,
   canChooseTargets, pendingAction, onChooseTargets }) {
   const [selectedTargets, setSelectedTargets] = useState(/** @type {HandSlotRef[]} */ ([]));
   const selection = useRef(selectedTargets);
@@ -40,21 +39,19 @@ export function usePowerSelection({ prompt, cards, ownerId, turnPlayerId, drawnP
       || policy.ownership === 'differentPlayers' && targets.some(target => target.playerId === playerId));
   }
 
-  /** Read refs rather than rendered state when multiple clicks arrive in one burst.
-   * @param {HandSlotRef} target
+  /** The board supplies occupied, permitted targets. Rapid clicks recheck the draft synchronously.
+   * @param {HandSlotRef} target @param {HandSlotRef[]} [targets]
    */
-  function canSelectTarget(target) {
-    if (!active || !policy || !canChooseTargets || submitting.current
-      || !isPowerTargetAllowed(policy, target, cards, ownerId)) return false;
-    return selection.current.some(previous => sameSlot(previous, target))
-      || !isHandBlocked(target.playerId, selection.current);
+  function canSelectTarget(target, targets = selectedTargets) {
+    if (!active || !policy || !canChooseTargets) return false;
+    return targets.some(previous => sameSlot(previous, target)) || !isHandBlocked(target.playerId, targets);
   }
 
   /** No socket effects run inside a state updater or effect.
    * @param {HandSlotRef} target
    */
   function selectTarget(target) {
-    if (!canSelectTarget(target) || !policy || !onChooseTargets) return;
+    if (submitting.current || !canSelectTarget(target, selection.current) || !policy) return;
     const previous = selection.current;
     const next = previous.some(ref => sameSlot(ref, target))
       ? previous.filter(ref => !sameSlot(ref, target)) : [...previous, target];
@@ -68,9 +65,7 @@ export function usePowerSelection({ prompt, cards, ownerId, turnPlayerId, drawnP
 
   return {
     active, policy, selectTarget, canSelectTarget,
-    /** @param {string} playerId */
-    selectedSlotsFor: playerId => active ? selectedTargets.filter(target => target.playerId === playerId).map(target => target.handSlotId) : [],
-    /** Selected cards remain available for deselection through PlayerHand. @param {string} playerId */
-    isHandBlocked: playerId => isHandBlocked(playerId, selectedTargets),
+    /** @param {HandSlotRef} target */
+    isSelected: target => selectedTargets.some(previous => sameSlot(previous, target)),
   };
 }

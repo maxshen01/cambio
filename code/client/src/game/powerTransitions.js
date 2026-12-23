@@ -5,15 +5,7 @@ import { getPowerDefinition, isValidPowerSelection, sameSlot } from './powerPoli
 /** Fresh fields erase every retained peek identity when resolution ends or a round resets. */
 export function clearedPowerState() {
   return { resolvingPower: false, powerPrompt: null,
-    powerPeekTargets: /** @type {import('../../../shared/protocol.js').CardView[]} */ ([]), pendingPowerAction: null };
-}
-
-/** Keep the authoritative power stage until the command completes.
- * @param {GameClientState} state @param {import('./gameClientState.js').PowerAction} action
- * @returns {GameClientState}
- */
-export function requestPowerAction(state, action) {
-  return { ...state, turnPending: true, pendingPowerAction: action, error: null };
+    powerPeekTargets: /** @type {import('../../../shared/protocol.js').CardView[]} */ ([]) };
 }
 
 /** A power notice belongs to a live held deck card, never an empty or reset board.

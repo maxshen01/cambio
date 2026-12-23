@@ -1,7 +1,7 @@
 // Owns the socket subscription lifetime and translates server events into state actions.
 import { useEffect } from 'react';
 import { logClientEvent } from '../socket/log.js';
-import { clearActionRequests } from './sessionControl.js';
+import { cancelAcknowledgement } from './sessionControl.js';
 
 /** Subscribe once per socket; cleanup invalidates callbacks without closing the tab's socket.
  * @param {import('./sessionControl.js').GameSocket} socket
@@ -39,7 +39,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
       if (!valid()) return;
       guard.connecting = false;
       clearMatchTimers();
-      clearActionRequests(guard);
+      cancelAcknowledgement(guard);
       dispatch({ type: 'connectionFailed' });
       logClientEvent('connect_error', 'failed');
     }
@@ -49,7 +49,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
       clearMatchTimers();
       ++guard.generation;
       guard.connecting = false;
-      clearActionRequests(guard);
+      cancelAcknowledgement(guard);
       dispatch({ type: 'connectionLost' });
       logClientEvent('disconnect', 'lost');
     }
@@ -64,7 +64,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onDeparture(lobby) {
       if (!valid()) return;
       clearMatchTimers();
-      if (guard.state.stage === 'memorization') clearActionRequests(guard);
+      if (guard.state.stage === 'memorization') cancelAcknowledgement(guard);
       dispatch({ type: 'playerDepartureReceived', players: lobby.players });
       logClientEvent('playerDisconnected', 'received', { playerCount: lobby.players.length });
     }
@@ -72,7 +72,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onAbort(notice) {
       if (!valid()) return;
       clearMatchTimers();
-      clearActionRequests(guard);
+      cancelAcknowledgement(guard);
       dispatch({ type: 'gameAborted', notice });
       logClientEvent('gameAborted', 'received', { reason: notice.reason });
     }
@@ -80,7 +80,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onDeal(deal) {
       if (!valid()) return;
       clearMatchTimers();
-      if (!guard.state.readyPending) clearActionRequests(guard);
+      if (!guard.state.readyPending) cancelAcknowledgement(guard);
       dispatch({ type: 'dealReceived', cards: deal.cards });
       logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
     }
@@ -205,8 +205,8 @@ export function useGameSocketEvents(socket, dispatch, session) {
     return () => {
       guard.active = false;
       clearMatchTimers();
-      clearActionRequests(guard);
-      if (guard.state.matchFlips.length || guard.state.pendingMatch || guard.state.gameplayRequest
+      cancelAcknowledgement(guard);
+      if (guard.state.matchFlips.length || guard.state.pendingMatch || guard.state.pendingRequest
         || guard.state.matchFeedback || guard.state.handLimitWarning || guard.state.matchAttempted) {
         dispatch({ type: 'matchingSessionEnded' });
       }

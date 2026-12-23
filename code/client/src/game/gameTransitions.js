@@ -41,7 +41,7 @@ export function applyDeal(state, cards) {
     drawnCard: null,
     discardTop: null,
     joinPending: false,
-    turnPending: false,
+    pendingRequest: null,
     awaitingTurn: false,
     movement: null,
     error: null,
@@ -166,7 +166,7 @@ export function resolveSwap(state, notice) {
       !state.cards.some(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId))) return state;
     return {
       ...state,
-      powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null,
+      powerPrompt: null, powerPeekTargets: [],
       // Keep the held power and public resolution block until discardPileUpdated.
       awaitingTurn: true,
       cards: state.cards.map(card => targets.some(target => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
@@ -209,7 +209,7 @@ export function returnToLobby(state, players) {
     discardTop: null,
     joinPending: false,
     readyPending: false,
-    turnPending: false,
+    pendingRequest: null,
     awaitingTurn: false,
     movement: null,
     error: null,
