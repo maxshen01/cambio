@@ -2,7 +2,7 @@
 
 This document owns server-state meaning, ownership, relationships, and invariants. [Game Rules](Game%20Rules.md) owns gameplay policy; [Events Contract](Events%20Contract.md) owns wire shapes, recipient redaction, errors, and ordering. Never send authoritative state objects directly to clients.
 
-This document defines the intended state model. Source declarations are in [server game types](../code/server/src/game/types.js) and [shared public types](../code/shared/protocol.js). See the [root README](../README.md) for current implementation capabilities, limitations, and coverage.
+This document defines the intended state model. Source declarations are in [server game types](../code/server/src/game/types.js) and [shared public types](../code/shared/protocol.js). See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage.
 
 ## Card
 

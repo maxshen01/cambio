@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { gameClientReducer as reduce } from '../../src/game/gameClientReducer.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
 import { powerClientState, cards, players } from '../helpers/powerClient.js';
+import { gameplayRequested } from '../helpers/gameplayRequest.js';
 
 const ref = (playerId = 'p2', handSlotId = 1) => ({ playerId, handSlotId });
 const flip = (target = ref()) => ({ type: 'matchFlipReceived', card: { ...target, faceUp: true, cardId: 5 } });
@@ -11,7 +12,7 @@ const result = (outcome = 'wrong', whoFlipped = 'p1', target = ref(), giftRequir
     ...(outcome === 'won' ? { discardTop: { cardId: 5 } } : {}) },
 });
 const penalty = (target = ref('p1', 5)) => ({ type: 'penaltyCardReceived', notice: { target, card: { ...target, faceUp: false, cardId: 99 } } });
-const request = (action = 'attemptMatch', target = ref()) => ({ type: 'gameplayRequested', request: { action, target } });
+const request = (action = 'attemptMatch', target = ref()) => gameplayRequested({ action, target });
 function active() { return { ...powerClientState(), drawnCard: null }; }
 
 it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing match attempts', playerId => {
@@ -19,7 +20,7 @@ it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing
   let state = { ...active(), turnPlayerId: playerId, discardTop: { cardId: 18 },
     cards: cards.filter(card => card.playerId !== playerId || card.handSlotId === 1) };
   state = reduce(reduce(state, flip(target)), result('won', playerId, target));
-  if (playerId === 'p1') state = reduce(state, { type: 'gameplayRequested', request: { action: 'drawCard', source: 'discard' } });
+  if (playerId === 'p1') state = reduce(state, gameplayRequested({ action: 'drawCard', source: 'discard' }));
   state = reduce(state, { type: 'drawnCardReceived', card: {
     playerId, source: 'discard', faceUp: true, cardId: 5, placedHandSlotId: 1,
   } });

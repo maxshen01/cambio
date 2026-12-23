@@ -2,7 +2,7 @@
 
 This document owns the intended gameplay rules for the four-player, one-round game. [MVP](MVP.md) defines product scope; [Game Data Model](Game%20Data%20Model.md) defines state representation; [Events Contract](Events%20Contract.md) defines wire payloads, errors, recipient redaction, and event ordering. Layout and interaction details remain in the [UI Rules](designs/UI%20Rules.md).
 
-These rules describe the intended game. See the [root README](../README.md) for current implementation capabilities, limitations, and coverage.
+These rules describe the intended game. See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage.
 
 ## Setup and memorization
 

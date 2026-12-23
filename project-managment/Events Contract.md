@@ -1,6 +1,6 @@
 # Cambio — Events Contract
 
-This is the target wire contract for the complete game. [Game Rules](Game%20Rules.md) owns gameplay policy; [Game Data Model](Game%20Data%20Model.md) owns server-state semantics. See the [root README](../README.md) for current implementation capabilities, limitations, and coverage, and [shared public types](../code/shared/protocol.js) for source declarations.
+This is the target wire contract for the complete game. [Game Rules](Game%20Rules.md) owns gameplay policy; [Game Data Model](Game%20Data%20Model.md) owns server-state semantics. See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage, and [shared public types](../code/shared/protocol.js) for source declarations.
 
 ## Conventions
 
@@ -33,7 +33,7 @@ This is the target wire contract for the complete game. [Game Rules](Game%20Rule
 
 ## Shared Object Shapes
 
-These shapes are defined here once and referenced by event payloads. See [shared public types](../code/shared/protocol.js) for source declarations and the [root README](../README.md) for implementation coverage. `Card` and `GameState` in [Game Data Model](Game%20Data%20Model.md) are server-only; never send them directly.
+These shapes are defined here once and referenced by event payloads. See [shared public types](../code/shared/protocol.js) for source declarations and the [implementation summary](../IMPLEMENTATION.md) for implementation coverage. `Card` and `GameState` in [Game Data Model](Game%20Data%20Model.md) are server-only; never send them directly.
 
 ### Client targets and server notifications
 

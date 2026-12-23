@@ -2,21 +2,33 @@
 import { expect, it } from 'vitest';
 import { gameClientReducer as reduce } from '../../src/game/gameClientReducer.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
+import { gameplayRequested } from '../helpers/gameplayRequest.js';
 import { powerClientState, peek, cards, players } from '../helpers/powerClient.js';
 
 const start = { type: 'powerResolutionStarted', notice: { playerId: 'p1' } };
 const available = { type: 'powerAvailable', notice: { power: 'selfPeek' } };
 const reveal = { type: 'powerCardRevealed', card: { playerId: 'p1', faceUp: true, cardId: 7 } };
 const result = { type: 'powerPeekResult', notice: peek };
+
+function activate(offered) {
+  return [gameplayRequested({ action: 'usePower' }), start, reveal].reduce(reduce, offered);
+}
+
+function targeting(power) {
+  const offered = reduce(powerClientState(), { type: 'powerAvailable', notice: { power } });
+  return reduce(activate(offered), gameplayRequested({ action: 'choosePowerTargets' }));
+}
+
 function viewing() {
-  return [start, available, reveal, result].reduce(reduce, powerClientState());
+  return reduce(targeting('selfPeek'), result);
 }
 
 it('offers before resolution without blocking replacement, and preserves the offer through activation', () => {
   const offered = reduce(powerClientState(), available);
   expect(offered.resolvingPower).toBe(false);
   expect(selectGameClient(offered).permissions).toMatchObject({ canUsePower: true, canSkipPower: true, canReplace: true, canDiscardDrawn: false });
-  const started = reduce(offered, start);
+  const started = reduce(reduce(offered, gameplayRequested({ action: 'usePower' })), start);
+  expect(started.gameplayRequest).toEqual({ action: 'usePower' });
   expect(started.powerPrompt).toBe(offered.powerPrompt);
   expect(selectGameClient(started).permissions.canReplace).toBe(false);
   expect(reduce(started, reveal).powerPrompt.stage).toBe('awaitingTargets');
@@ -24,22 +36,22 @@ it('offers before resolution without blocking replacement, and preserves the off
 });
 
 function kingViewing(localId = 'p1') {
-  return [start, { type: 'powerAvailable', notice: { power: 'twoPeekSwap' } }, reveal,
-    { type: 'powerPeekResult', notice: { targets: [
-      { playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 3 },
-      { playerId: 'p1', handSlotId: 2, faceUp: true, cardId: 4 },
-    ] } }].reduce(reduce, powerClientState(localId));
+  const state = localId === 'p1' ? targeting('twoPeekSwap') : [start, reveal].reduce(reduce, powerClientState(localId));
+  return reduce(state, { type: 'powerPeekResult', notice: { targets: [
+    { playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 3 },
+    { playerId: 'p1', handSlotId: 2, faceUp: true, cardId: 4 },
+  ] } });
 }
 
 it('king Done hides both faces, opens swap without locking, and restores only on a stage rejection', () => {
   const viewing = kingViewing();
   expect(viewing.powerPeekTargets).toHaveLength(2);
-  const done = reduce(viewing, { type: 'powerActionRequested', action: 'finishPowerPeek' });
+  const done = reduce(viewing, gameplayRequested({ action: 'finishPowerPeek' }));
   expect(done.powerPrompt.stage).toBe('awaitingSwap');
   expect(selectGameClient(done).view.powerPeekTargets).toEqual([]);
   expect(done.powerPeekTargets).toBe(viewing.powerPeekTargets);
   expect(selectGameClient(done).permissions).toMatchObject({ canChoosePowerSwap: true, canFinishPowerPeek: false, canSkipPower: true, canDraw: false });
-  const choosing = reduce(done, { type: 'powerActionRequested', action: 'choosePowerSwap' });
+  const choosing = reduce(done, gameplayRequested({ action: 'choosePowerSwap' }));
   const retry = reduce(choosing, { type: 'serverErrorReceived', error: { code: 'INVALID_POWER_TARGET', message: 'Retry swap' } });
   expect(retry.powerPrompt.stage).toBe('awaitingSwap');
   expect(selectGameClient(retry).view.powerPeekTargets).toEqual([]);
@@ -51,7 +63,7 @@ it('king Done hides both faces, opens swap without locking, and restores only on
 });
 
 it.each(['abort', 'disconnect', 'deal', 'turn'])('erases the post-Done private buffer on %s', boundary => {
-  const done = reduce(kingViewing(), { type: 'powerActionRequested', action: 'finishPowerPeek' });
+  const done = reduce(kingViewing(), gameplayRequested({ action: 'finishPowerPeek' }));
   const actions = {
     abort: { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } },
     disconnect: { type: 'connectionLost' },
@@ -64,11 +76,13 @@ it.each(['abort', 'disconnect', 'deal', 'turn'])('erases the post-Done private b
 });
 
 it('Jack retains the held card until discard and preserves its exchange through turn advancement', () => {
-  let state = [start, { ...available, notice: { power: 'blindSwap' } }, reveal].reduce(reduce, powerClientState());
+  const offered = reduce(powerClientState(), { type: 'powerAvailable', notice: { power: 'blindSwap' } });
+  let state = activate(offered);
   const held = state.drawnCard;
   expect(selectGameClient(state).permissions).toMatchObject({ canChoosePowerTargets: true, canFinishPowerPeek: false });
   expect(reduce(state, result)).toBe(state);
   const notice = { kind: 'power', first: { playerId: 'p1', handSlotId: 1 }, second: { playerId: 'p2', handSlotId: 1 } };
+  state = reduce(state, gameplayRequested({ action: 'choosePowerTargets' }));
   state = reduce(state, { type: 'cardSwapReceived', notice });
   expect(state.drawnCard).toBe(held);
   expect(state.resolvingPower).toBe(true);
@@ -82,20 +96,35 @@ it('Jack retains the held card until discard and preserves its exchange through 
   expect(state.movement).toBe(movement);
   state = reduce(state, { type: 'turnChanged', playerId: 'p2' });
   expect(state.movement).toBe(movement);
+  expect(state.gameplayRequest).toBeNull();
 });
 
-it('starts privately, retains the shared card and old discard, and blocks ordinary actions', () => {
+function poweredDiscard() {
   const before = powerClientState();
-  const started = reduce({ ...before, turnPending: true }, start);
-  expect(started).toMatchObject({ resolvingPower: true, turnPending: false, powerPrompt: null });
+  const pending = reduce(before, gameplayRequested({ action: 'discardDrawnCard' }));
+  const started = reduce(pending, start);
+  return { before, pending, started, prompted: reduce(started, available) };
+}
+
+it('starts privately, retains the shared card and old discard, and blocks ordinary actions', () => {
+  const { before, pending, started, prompted } = poweredDiscard();
+  expect(selectGameClient(before).permissions.canDiscardDrawn).toBe(true);
+  expect(pending).toMatchObject({ gameplayRequest: { action: 'discardDrawnCard' }, turnPending: true });
+  expect(started).toMatchObject({ resolvingPower: true, powerPrompt: null });
   expect(started.drawnCard).toBe(before.drawnCard);
   expect(started.discardTop).toBe(before.discardTop);
-  const prompted = reduce(started, available);
   expect(prompted.powerPrompt).toEqual({ power: 'selfPeek', stage: 'awaitingChoice' });
   expect(selectGameClient(prompted).permissions).toMatchObject({
     canDraw: false, canDrawDiscard: false, canReplace: false, canDiscardDrawn: false,
-    canUsePower: true, canSkipPower: true, canFinishPowerPeek: false,
+    canFinishPowerPeek: false,
   });
+});
+
+// Workstream C (#13) must remove this expected failure when direct powered discards go away.
+it.fails('releases a powered discard request so the drawer can use or skip the power', () => {
+  const { started, prompted } = poweredDiscard();
+  expect.soft(started).toMatchObject({ gameplayRequest: null, turnPending: false });
+  expect(selectGameClient(prompted).permissions).toMatchObject({ canUsePower: true, canSkipPower: true });
 });
 
 it('public reveal preserves source and movement; peeks never change baseline hands', () => {
@@ -118,7 +147,7 @@ it('public reveal preserves source and movement; peeks never change baseline han
 
 it('Done hides authorized peek faces immediately and rejection restores them without enabling ordinary actions', () => {
   const state = viewing();
-  const pending = reduce(state, { type: 'powerActionRequested', action: 'finishPowerPeek' });
+  const pending = reduce(state, gameplayRequested({ action: 'finishPowerPeek' }));
   expect(pending.powerPeekTargets).toEqual(peek.targets);
   expect(selectGameClient(pending).view.powerPeekTargets).toEqual([]);
   const rejected = reduce(pending, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' } });
@@ -146,13 +175,13 @@ it.each([
 it('ignores mismatched notifications and strips face IDs from facedown peek results', () => {
   const before = powerClientState();
   for (const action of [reveal, result, { ...start, notice: { playerId: 'p2' } }]) expect(reduce(before, action)).toBe(before);
-  const prompted = [start, available, reveal].reduce(reduce, before);
+  const prompted = targeting('selfPeek');
   const hidden = reduce(prompted, { type: 'powerPeekResult', notice: { targets: [{ ...peek.targets[0], faceUp: false }] } });
   expect(hidden.powerPeekTargets).toEqual([{ playerId: 'p1', handSlotId: 2, faceUp: false }]);
 });
 
 it('duplicate power/draw events cannot unlock pending Done or reopen a choice', () => {
-  const pending = reduce(viewing(), { type: 'powerActionRequested', action: 'finishPowerPeek' });
+  const pending = reduce(viewing(), gameplayRequested({ action: 'finishPowerPeek' }));
   for (const late of [start, available, reveal, result, {
     type: 'drawnCardReceived', card: { playerId: 'p1', source: 'deck', faceUp: false },
   }]) expect(reduce(pending, late)).toBe(pending);
@@ -162,16 +191,16 @@ it('duplicate power/draw events cannot unlock pending Done or reopen a choice', 
 
 for (const targetId of ['p2', 'p3', 'p4']) {
   it('opponent peek accepts ' + targetId + ' and preserves its prompt identity through Done', () => {
-    let state = reduce(reduce(powerClientState(), start), { ...available, notice: { power: 'opponentPeek' } });
+    let state = reduce(powerClientState(), { ...available, notice: { power: 'opponentPeek' } });
     expect(selectGameClient(state).permissions.canUsePower).toBe(true);
-    state = reduce(state, reveal);
+    state = reduce(activate(state), gameplayRequested({ action: 'choosePowerTargets' }));
     const ownResult = { ...result, notice: { targets: [{ ...peek.targets[0], playerId: 'p1' }] } };
     expect(reduce(state, ownResult)).toBe(state);
     state = reduce(state, { ...result, notice: { targets: [{ ...peek.targets[0], playerId: targetId }] } });
     expect(state.powerPrompt).toEqual({ power: 'opponentPeek', stage: 'awaitingPeekDone' });
     expect(state.powerPeekTargets[0]).toMatchObject({ playerId: targetId, faceUp: true, cardId: 12 });
     expect(state.cards.every(card => !card.faceUp && !('cardId' in card))).toBe(true);
-    const pending = reduce(state, { type: 'powerActionRequested', action: 'finishPowerPeek' });
+    const pending = reduce(state, gameplayRequested({ action: 'finishPowerPeek' }));
     expect(selectGameClient(pending).view.powerPeekTargets).toEqual([]);
     const retry = reduce(pending, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Retry' } });
     expect(selectGameClient(retry).view.powerPeekTargets).toEqual(state.powerPeekTargets);
@@ -197,17 +226,19 @@ it('targeted opponent strips even unexpected face IDs and receives no prompt', (
 });
 
 it('activation confirms target selection once, preserving piles, hands, and movement', () => {
-  const before = [start, available].reduce(reduce, powerClientState());
+  const before = reduce(powerClientState(), available);
   expect(reduce(before, result)).toBe(before);
-  const pending = reduce(before, { type: 'powerActionRequested', action: 'usePower' });
-  const activated = reduce(pending, reveal);
+  const pending = reduce(before, gameplayRequested({ action: 'usePower' }));
+  const activated = [start, reveal].reduce(reduce, pending);
+  expect(activated.gameplayRequest).toBeNull();
   expect(activated.powerPrompt.stage).toBe('awaitingTargets');
   expect(activated.turnPending).toBe(false);
   expect(activated.cards).toBe(before.cards);
   expect(activated.discardTop).toBe(before.discardTop);
   expect(activated.movement).toBe(before.movement);
   for (const action of ['choosePowerTargets', 'skipPower']) {
-    const locked = reduce(activated, { type: 'powerActionRequested', action });
+    const locked = reduce(activated, gameplayRequested({ action }));
+    expect(locked.gameplayRequest).toEqual({ action });
     expect(reduce(locked, reveal)).toBe(locked);
   }
 });

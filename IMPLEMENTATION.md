@@ -1,0 +1,65 @@
+# Cambio implementation
+
+This page describes what four players can do today. The [Game Rules](project-managment/Game%20Rules.md) and [Events Contract](project-managment/Events%20Contract.md) cover the full intended game.
+
+## Lobby and setup
+
+Players join one room with unique, normalized display names. They can ready or unready before the room fills. Four connected, ready players trigger a deal from two shuffled decks including jokers. Each player receives four cards and sees only their own bottom two faces.
+
+Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/selectors.js) currently distinguishes lobby and memorization by hand contents within the same setup phase.
+
+## Ordinary turns and discard handling
+
+The current player draws once. A held card sits outside the hand until the player resolves it.
+
+- **Deck** — Only the drawer sees the face. They can replace an occupied card in their own hand, discard a card without a power or resolve a power below.
+- **Discard pile** — Everyone sees the draw and any older top it exposes. The drawer must replace an occupied card in their own hand. With an empty hand, the card goes facedown into slot 1 and the turn ends without a new discard.
+
+[Replacement](code/server/src/game/turns/actions.js) puts the draw facedown and discards the displaced card. Neither card activates a power. Completed turns advance one seat clockwise. With at most two deck cards and at least three discards, [refill](code/server/src/game/deck.js) shuffles older discards under the remaining deck, keeping the top two discards in place.
+
+## Powers
+
+Only powered deck draws offer **Use** and **Don't use**. Replacement remains available until activation. Using the power reveals the held card publicly before target selection. The last required click submits the selection. Completing or skipping the power discards the held card and ends the turn.
+
+| Card | Effect |
+| --- | --- |
+| 7 or 8 | Peek at one of your cards. |
+| 9 or 10 | Peek at one opponent's card. |
+| Jack | Swap two facedown cards belonging to different players. |
+| Black queen or king | Peek at one or two distinct cards respectively, in any hands. Then choose a fresh Jack-style swap or skip it. |
+
+Only the user sees peeked faces. Other players see outlined backs. Clicking a revealed card closes the entire peek without a timer. For a queen or king, the client opens swap selection immediately and retains hidden faces for rejection recovery until resolution or reset. See [power rules](code/server/src/game/turns/powers.js) and [client transitions](code/client/src/game/powerTransitions.js).
+
+## Matching, gifts and penalties
+
+Each player gets one accepted attempt per new turn discard, even when successive discards look identical. Anyone without a held draw may attempt a match unless a power is resolving. An exposed older discard consumes an attempt without a penalty or win. Otherwise, the first printed-rank match moves the flipped card onto the pile. Later correct flips have no effect. Wrong guesses give the matcher a facedown penalty. [Match results](code/server/src/game/matching.js) preserve the turn and any held draw.
+
+Matching an opponent's card requires giving them one of your hand cards followed by a penalty. With an empty hand, only the penalty applies. [Gift settlement](code/server/src/game/matchSettlement.js) pauses turn actions while other players may still match. Gift and penalty faces stay hidden. Additions fill the lowest vacancy first. The eighth card triggers a private warning. Overflow disconnects the affected player, and an unavailable mandatory penalty aborts the game.
+
+The board briefly shows the flip and identifies the matcher. [Advice](code/client/src/advice/adviceDefinitions.js) prioritizes mandatory gifts over power instructions and errors over warnings and local match feedback. The board supports keyboard selection, reduced motion and artwork retries.
+
+## Recovery and connection handling
+
+- A departure during memorization cancels the deal. During active play, a seated departure or unexpected handler fault [aborts the game](code/server/src/game/recovery.js). Survivors keep their seats, clear private cards and readiness, and can start again once four seats are filled.
+- Unexpected lobby or setup faults reset the room and disconnect everyone. Ordinary validation errors go only to the requester.
+- Initial connection failure allows retry with the entered name. Losing an established connection clears local game state and requires a reload to rejoin.
+
+## Known limitations and unimplemented features
+
+- Play has no normal ending yet. Calling Cambio, final rounds, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
+- The [server](code/server/src/sockets/handlers/turns.js) sends the private power offer separately from the draw and still accepts a direct powered discard. The client can briefly offer discard before the prompt arrives. That path can leave controls locked because [request completion](code/client/src/game/gameRequests.js) depends on subsequent events and error codes.
+
+## Automated coverage
+
+Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md) are listed below. Some connected tests inject active game state and skip setup. The client tests use jsdom. See [manual gameplay checks](code/Development.md#manual-gameplay-checks) for browser layout, motion and interactions.
+
+| Scenario | Representative tests |
+| --- | --- |
+| IT-01 — Join through first turn | [Four clients](code/client/test/lobby/lobby.integration.test.jsx), [private deal and readiness](code/server/test/setup/setup.integration.test.js) |
+| IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [final self-match and pickup](code/server/test/matching/matching.integration.test.js) |
+| IT-04, IT-05 and Jack — Powers | [Private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [connected king](code/client/test/powers/peekSwap.integration.test.jsx) |
+| IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [delayed result across four boards](code/client/test/matching/delayedResult.integration.test.jsx) |
+| IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx) |
+| Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
+
+IT-10 and IT-11 require endgame support. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.

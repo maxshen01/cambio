@@ -9,7 +9,17 @@ Never launch, attach to, inspect, or control a browser, or check browser availab
 
 Use repository inspection, non-browser tests (including DOM tests using jsdom), typechecks, builds, and API/Socket.IO checks as appropriate. Leave manual browser and visual testing to the user. Report browser-dependent checks as unrun and visual acceptance criteria as unverified until the user validates them; do not claim automated checks establish visual correctness. If a required check launches a browser, skip that check, explain why, and continue with applicable non-browser checks.
 
-Read the root `README.md` alongside relevant source/tests and specifications. It is the single maintained account of current capabilities, limitations, temporary implementation exceptions, and coverage. Update it when delivered behavior or coverage changes. Change `project-managment/` only when intended design changes; implementing an existing requirement does not qualify. Keep source comments/public types accurate as code changes, and update development/startup instructions only when tooling or startup requirements change. Keep individual check results, unresolved defects, manual validation reports, and progress tracking in chat or authorized GitHub updates.
+Read the root README for project context and `IMPLEMENTATION.md` for the current delivered capabilities, limitations and coverage. Inspect relevant source, tests and specifications before implementing changes.
+
+Update `IMPLEMENTATION.md` only when the delivered capability, known limitation, temporary implementation exception or representative coverage materially changes. Revise the existing description in place. Remove superseded information.
+
+Do not append implementation histories, step-by-step change summaries, internal refactoring details, test-run counts, progress checkboxes or chronological logs. A behaviour-preserving refactor normally requires no implementation-status update unless it invalidates existing references.
+
+Update `README.md` only when the project overview, entry instructions, high-level architecture or documentation navigation changes.
+
+Update `project-managment/` only when the intended design changes. Implementing an existing requirement does not qualify. Keep affected source comments and public types accurate. Update development instructions only when tooling, startup or developer workflows change.
+
+Report implementation details, individual check results, unresolved defects and manual validation outcomes in chat or authorised GitHub updates.
 
 1. Read the approved plan, relevant repository instructions, and affected code. Turn the intended behavior and acceptance criteria into a short implementation checklist.
 2. Implement in small steps. For meaningful behavior changes or regressions, first write a test that fails for the intended reason, then make it pass. Use judgment for documentation, styling, and other low-risk edits. Test observable behavior rather than implementation details.

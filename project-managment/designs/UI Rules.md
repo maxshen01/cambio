@@ -4,7 +4,7 @@ This document owns layout, controls, feedback, animations, accessibility, and sc
 
 [Start Screen.png](Start%20Screen.png), [Playing Screen.png](Playing%20Screen.png), and [User Power Screen.png](User%20Power%20Screen.png) are illustrative sketches. Written layout rules below supersede any player-specific drawn-card positions in those images. Blue circles represent players, filled red rectangles stand for card graphics, purple represents the deck, and yellow the discard pile.
 
-These are the intended screens for the complete one-round game. See the [root README](../../README.md) for current implementation capabilities, limitations, and coverage.
+These are the intended screens for the complete one-round game. See the [implementation summary](../../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage.
 
 ## Lobby
 

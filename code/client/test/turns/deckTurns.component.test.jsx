@@ -90,6 +90,7 @@ it.each([null, { cardId: 8 }])('retains public discard draws through pile update
   act(() => socket.receive('discardPileUpdated', { top }));
   expect(result.current.state.turnPending).toBe(true);
   expect(result.current.state.drawnCard).toEqual(notice);
+  expect(result.current.state.gameplayRequest).toEqual({ action: 'swapDrawnCard', target: { playerId: 'p1', handSlotId: 1 } });
   act(() => socket.receive('error', { code: 'INVALID_TARGET', message: 'Try again' }));
   expect(result.current.permissions).toMatchObject({ canReplace: true, canDiscardDrawn: false });
   expect(result.current.state.drawnCard).toEqual(notice);
@@ -127,9 +128,9 @@ it('guards same-render requests, retains a rejected board, and resolves only fro
   const { socket, result } = hook();
   act(() => { result.current.actions.drawFromDeck(); result.current.actions.drawFromDeck(); });
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toHaveLength(1);
-  expect(result.current).toMatchObject({ state: { turnPending: true, drawnCard: null }, permissions: { canDraw: false } });
+  expect(result.current).toMatchObject({ state: { turnPending: true, gameplayRequest: { action: 'drawCard', source: 'deck' }, drawnCard: null }, permissions: { canDraw: false } });
   act(() => socket.receive('error', { code: 'DECK_EMPTY', message: 'Empty' }));
-  expect(result.current).toMatchObject({ state: { turnPending: false, drawnCard: null }, permissions: { canDraw: true } });
+  expect(result.current).toMatchObject({ state: { turnPending: false, gameplayRequest: null, drawnCard: null }, permissions: { canDraw: true } });
   act(() => result.current.actions.drawFromDeck());
   act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }));
   expect(result.current).toMatchObject({ state: { drawnCard: { source: 'deck', cardId: 7 } }, permissions: { canDraw: false, canReplace: true, canDiscardDrawn: true } });
@@ -142,9 +143,10 @@ it('guards same-render requests, retains a rejected board, and resolves only fro
   expect(result.current.permissions.canDiscardDrawn).toBe(true);
   act(() => result.current.actions.discardDrawnCard());
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
+  expect(result.current.state.gameplayRequest).toEqual({ action: 'discardDrawnCard' });
   expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: { cardId: 7 } }, permissions: { canDraw: false, canReplace: false, canDiscardDrawn: false } });
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
-  expect(result.current).toMatchObject({ state: { turnPending: false, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
+  expect(result.current).toMatchObject({ state: { turnPending: false, gameplayRequest: null, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
   expect(result.current.state.cards.every(card => !('cardId' in card))).toBe(true);
 });
 
