@@ -29,6 +29,7 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
                     source: "discard",
                     faceUp: true,
                     cardId: result.slot.card.cardId,
+                    availablePower: null,
                     placedHandSlotId: result.slot.handSlotId,
                 });
                 publishResolution();
@@ -42,9 +43,6 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
                 io.sockets.sockets
                     .get(recipient.id)
                     ?.emit("cardDrawn", toDrawnCardView(player, recipient.id));
-            }
-            if (player.drawnFrom === "deck" && player.drawnCard?.power) {
-                socket.emit("powerAvailable", { power: player.drawnCard.power });
             }
             if (player.drawnFrom === "discard") publishDiscardPile();
             logSocket("info", socket.id, "drawCard", "accepted", {
@@ -70,34 +68,15 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
     }
     socket.on("discardDrawnCard", () =>
         run(socket, "discardDrawnCard", () => {
-            const result = discardDrawnCard(state, socket.id, random);
-            if (result.kind === "powerStarted") {
-                io.to(PLAYER_ROOM).emit("powerResolutionStarted", {
-                    playerId: result.playerId,
-                });
-                socket.emit("powerAvailable", { power: result.power });
-            } else publishResolution();
-            logSocket("info", socket.id, "discardDrawnCard", "accepted", {
-                resolution: result.kind,
-            });
+            discardDrawnCard(state, socket.id, random);
+            publishResolution();
+            logSocket("info", socket.id, "discardDrawnCard", "accepted");
         }),
     );
     socket.on("usePower", () =>
         run(socket, "usePower", () => {
-            const started = usePower(state, socket.id);
-            if (started) io.to(PLAYER_ROOM).emit("powerResolutionStarted", { playerId: socket.id });
-            const player = state.players.find(
-                (player) => player.id === socket.id,
-            );
-            if (!player) throw new Error("Power user missing after validation");
-            const held = toDrawnCardView(player, socket.id);
-            if (!held.faceUp)
-                throw new Error("Power card not revealed after use");
-            io.to(PLAYER_ROOM).emit("powerCardRevealed", {
-                playerId: held.playerId,
-                faceUp: true,
-                cardId: held.cardId,
-            });
+            const activation = usePower(state, socket.id);
+            io.to(PLAYER_ROOM).emit("powerActivated", activation);
             logSocket("info", socket.id, "usePower", "accepted");
         }),
     );

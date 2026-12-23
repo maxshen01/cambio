@@ -1,7 +1,6 @@
-// Deck/discard draws and resolution, including entry into all card powers.
+// Draw from either pile and resolve ordinary discards and hand replacements.
 import { requireTurnPlayer, finishTurn, advanceTurn } from './lifecycle.js';
 import { addToHand } from '../handAdditions.js';
-import { startPowerResolution } from './powers.js';
 import { DomainError } from '../domainError.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
@@ -52,9 +51,8 @@ function requireResolutionPlayer(state, id) {
   return player;
 }
 
-/** Start any deck-drawn power before discard; other cards complete the ordinary discard.
+/** Only an ordinary deck draw can be discarded directly.
  * @param {GameState} state @param {string} id @param {() => number} [random]
- * @returns {{ kind: 'powerStarted', playerId: string, power: NonNullable<import('../types.js').Power> } | { kind: 'completed' }}
  */
 export function discardDrawnCard(state, id, random = Math.random) {
   const player = requireResolutionPlayer(state, id);
@@ -62,11 +60,9 @@ export function discardDrawnCard(state, id, random = Math.random) {
     throw new DomainError('MUST_SWAP_DISCARD_DRAW', 'Replace one of your hand cards with the discard draw.');
   }
   if (player.drawnCard?.power) {
-    startPowerResolution(state, id);
-    return { kind: 'powerStarted', playerId: id, power: player.drawnCard.power };
+    throw new DomainError('POWER_CHOICE_REQUIRED', 'Use the power, skip it, or replace a hand card.');
   }
   finishTurn(state, player, /** @type {import('../types.js').Card} */ (player.drawnCard), random);
-  return { kind: 'completed' };
 }
 
 /** Replace an occupied own-hand slot facedown, then discard its displaced card.

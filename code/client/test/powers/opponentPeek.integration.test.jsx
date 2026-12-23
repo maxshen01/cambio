@@ -44,7 +44,8 @@ it.each([7, 8, 9, 10])('%s: four boards activate, immediately select a peek, and
       await user.click(query(owner).getByRole('button', { name: 'Draw from deck' }));
       await query(owner).findByRole('img', { name: `Drawn card for Player ${owner + 1}, face up` });
 
-      await query(owner).findByRole('button', { name: 'Use', exact: true });
+      expect(query(owner).getByRole('button', { name: 'Use', exact: true })).toBeEnabled();
+      expect(query(owner).queryByRole('button', { name: 'Discard drawn card' })).not.toBeInTheDocument();
       if (owner === 0) {
         const targetSeat = rank < 9 ? 1 : 2;
         const target = gameState.players[targetSeat - 1].hand[1].card;
@@ -75,7 +76,7 @@ it.each([7, 8, 9, 10])('%s: four boards activate, immediately select a peek, and
           }
         }
         expect(gameState.turn).toBe(sockets[owner].id);
-        expect(gameState.pendingPower?.stage).toBe('awaitingPeekDone');
+        expect(gameState.pendingPower?.stage).toBe('viewingPeek');
         await user.click(query(owner).getByRole('button', { name: /Finish peek at slot/ }));
       } else {
         if (owner === 1) {

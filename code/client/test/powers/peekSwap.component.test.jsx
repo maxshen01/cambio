@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { App } from '../../src/App.jsx';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, startPower } from '../helpers/powerClient.js';
+import { activatePowerClient, activation } from '../helpers/powerClient.js';
 
 async function board(power = 'twoPeekSwap') {
   const socket = new FakeSocket();
@@ -13,11 +13,10 @@ async function board(power = 'twoPeekSwap') {
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => activatePowerClient(socket));
+  act(() => activatePowerClient(socket, 'p1', power));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
-  act(() => startPower(socket, 'p1', power));
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: power === 'twoPeekSwap' ? 13 : 12 }));
+  act(() => socket.receive('powerActivated', activation(power)));
   return { socket, user, ...view };
 }
 const hand = seat => within(screen.getByRole('listitem', { name: `Seat ${seat}` }));

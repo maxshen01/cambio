@@ -22,17 +22,11 @@ export async function powerRoom(t, rank = 7) {
     await drain();
     clear();
   }
-  async function start() {
-    const prompt = nextEvent(clients[0], 'powerAvailable');
-    clients[0].emit('discardDrawnCard', {});
-    await prompt;
-    await drain();
-  }
   async function activate() {
-    const events = clients.map(client => nextEvent(client, 'powerCardRevealed'));
+    const events = clients.map(client => nextEvent(client, 'powerActivated'));
     clients[0].emit('usePower', {});
     await Promise.all(events);
     await drain();
   }
-  return { ...room, clients, observer, records, clear, drain, draw, start, activate, held };
+  return { ...room, clients, observer, records, clear, drain, draw, activate, held };
 }

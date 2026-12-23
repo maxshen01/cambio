@@ -1,7 +1,7 @@
 // Exercises self/opponent-peek domain stages independently of socket notifications.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startPowerResolution, usePower, choosePowerTargets, skipPower, finishPowerPeek } from '../../src/game/turns/powers.js';
+import { usePower, choosePowerTargets, skipPower, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
 import { drawnPower, rejectsUnchanged, allCards } from '../helpers/activeGame.js';
 
@@ -10,9 +10,8 @@ const usePayload = { peekTarget: target };
 
 function pendingPower(stage = 'awaitingTargets') {
   const state = drawnPower();
-  startPowerResolution(state, 'p1');
-  if (stage !== 'awaitingChoice') usePower(state, 'p1');
-  if (stage === 'awaitingPeekDone') choosePowerTargets(state, 'p1', usePayload);
+  usePower(state, 'p1');
+  if (stage === 'viewingPeek') choosePowerTargets(state, 'p1', usePayload);
   return state;
 }
 
@@ -20,28 +19,22 @@ for (const rank of [7, 9]) {
   const power = rank < 9 ? 'selfPeek' : 'opponentPeek';
   const target = { playerId: rank < 9 ? 'p1' : 'p2', handSlotId: 2 };
   const usePayload = { peekTarget: target };
-  test(`${rank}: start and use retain the held card, hands, piles, and current turn`, () => {
+  test(`${rank}: activation retains the held card, hands, piles, and current turn`, () => {
     const state = drawnPower(rank);
     const before = structuredClone(state);
     const player = state.players[0];
     const held = player.drawnCard;
     const peeked = state.players.find(player => player.id === target.playerId).hand[1].card;
-    startPowerResolution(state, 'p1');
-    assert.deepEqual(state, {
-      ...before, turnStep: 'resolvingPower', pendingPower: { power, stage: 'awaitingChoice' },
-    });
     rejectsUnchanged(state, () => choosePowerTargets(state, 'p1', usePayload), 'POWER_NOT_AVAILABLE');
-    const beforeActivation = structuredClone(state);
-    const previousPower = state.pendingPower;
-    usePower(state, 'p1');
-    assert.deepEqual(previousPower, { power, stage: 'awaitingChoice' });
-    beforeActivation.pendingPower = { ...beforeActivation.pendingPower, stage: 'awaitingTargets' };
-    beforeActivation.players[0].drawnCardRevealed = true;
-    assert.deepEqual(state, beforeActivation);
+    assert.deepEqual(usePower(state, 'p1'), { playerId: 'p1', power, cardId: held.cardId });
+    before.turnStep = 'resolvingPower';
+    before.pendingPower = { power, stage: 'awaitingTargets' };
+    before.players[0].drawnCardRevealed = true;
+    assert.deepEqual(state, before);
     rejectsUnchanged(state, () => usePower(state, 'p1'), 'POWER_NOT_AVAILABLE');
     const started = structuredClone(state);
     const result = choosePowerTargets(state, 'p1', usePayload);
-    started.pendingPower = { ...started.pendingPower, stage: 'awaitingPeekDone' };
+    started.pendingPower = { ...started.pendingPower, stage: 'viewingPeek' };
     started.players[0].drawnCardRevealed = true;
     assert.deepEqual(state, started);
     assert.equal(player.drawnCard, held);
@@ -63,7 +56,6 @@ for (const rank of [7, 9]) {
         const beforeDiscard = [...state.discardPile.cards];
         const physical = new Set(allCards(state));
         const hands = structuredClone(state.players.map(player => player.hand));
-        startPowerResolution(state, id);
         if (finish === finishPowerPeek) {
           usePower(state, id);
           choosePowerTargets(state, id, { peekTarget: { playerId: rank < 9 ? id : (id === 'p1' ? 'p2' : 'p1'), handSlotId: 1 } });
@@ -90,11 +82,10 @@ for (const rank of [7, 9]) {
 
 test('power actions enforce membership, turn ownership, then pending gift before mutation', () => {
   for (const [action, fixture] of [
-    [startPowerResolution, drawnPower],
-    [usePower, () => pendingPower('awaitingChoice')],
+    [usePower, drawnPower],
     [choosePowerTargets, pendingPower],
-    [skipPower, () => pendingPower('awaitingChoice')],
-    [finishPowerPeek, () => pendingPower('awaitingPeekDone')],
+    [skipPower, drawnPower],
+    [finishPowerPeek, () => pendingPower('viewingPeek')],
   ]) {
     const state = fixture();
     rejectsUnchanged(state, () => action(state, 'outsider'), 'NOT_IN_ROOM');
@@ -106,11 +97,10 @@ test('power actions enforce membership, turn ownership, then pending gift before
 
 test('unavailable phases, sources, powers, held cards, and stages leave state unchanged', () => {
   const actions = [
-    [startPowerResolution, drawnPower],
-    [usePower, () => pendingPower('awaitingChoice')],
+    [usePower, drawnPower],
     [choosePowerTargets, pendingPower],
     [skipPower, pendingPower],
-    [finishPowerPeek, () => pendingPower('awaitingPeekDone')],
+    [finishPowerPeek, () => pendingPower('viewingPeek')],
   ];
   for (const [action, fixture] of actions) {
     for (const phase of ['deal', 'finalRound', 'roundOver', 'gameAborted']) {
@@ -131,16 +121,16 @@ test('unavailable phases, sources, powers, held cards, and stages leave state un
     }
   }
   const ordinary = drawnPower(1);
-  rejectsUnchanged(ordinary, () => startPowerResolution(ordinary, 'p1'), 'POWER_NOT_AVAILABLE');
+  rejectsUnchanged(ordinary, () => usePower(ordinary, 'p1'), 'POWER_NOT_AVAILABLE');
   for (const change of [
-    state => { state.pendingPower = { power: 'selfPeek', stage: 'awaitingChoice' }; },
+    state => { state.pendingPower = { power: 'selfPeek', stage: 'awaitingTargets' }; },
     state => { state.players[0].drawnCardRevealed = true; },
   ]) {
     const state = drawnPower();
     change(state);
-    rejectsUnchanged(state, () => startPowerResolution(state, 'p1'), 'POWER_NOT_AVAILABLE');
+    rejectsUnchanged(state, () => usePower(state, 'p1'), 'POWER_NOT_AVAILABLE');
   }
-  for (const stage of [null, 'awaitingSwap', 'awaitingPeekDone']) {
+  for (const stage of [null, 'awaitingSwap', 'viewingPeek']) {
     const state = pendingPower();
     state.pendingPower = stage === null ? null : { ...state.pendingPower, stage };
     rejectsUnchanged(state, () => choosePowerTargets(state, 'p1', usePayload), 'POWER_NOT_AVAILABLE');
@@ -148,7 +138,7 @@ test('unavailable phases, sources, powers, held cards, and stages leave state un
   }
   const state = pendingPower();
   rejectsUnchanged(state, () => finishPowerPeek(state, 'p1'), 'POWER_NOT_AVAILABLE');
-  rejectsUnchanged(state, () => startPowerResolution(state, 'p1'), 'POWER_NOT_AVAILABLE');
+  rejectsUnchanged(state, () => usePower(state, 'p1'), 'POWER_NOT_AVAILABLE');
   for (const power of [null, 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap']) {
     state.pendingPower = power === null ? null : { power, stage: 'awaitingTargets' };
     for (const action of [choosePowerTargets, skipPower, finishPowerPeek]) {
@@ -174,7 +164,7 @@ test('Use distinguishes malformed actions from invalid own-hand targets after ac
 });
 
 test('ordinary actions cannot draw, discard, or replace during any power stage', () => {
-  for (const stage of ['awaitingChoice', 'awaitingTargets', 'awaitingPeekDone']) {
+  for (const stage of ['awaitingTargets', 'viewingPeek']) {
     const state = pendingPower(stage);
     rejectsUnchanged(state, () => drawCard(state, 'p1', { source: 'deck' }), 'DRAW_NOT_AVAILABLE');
     rejectsUnchanged(state, () => discardDrawnCard(state, 'p1'), 'RESOLUTION_NOT_AVAILABLE');
@@ -203,7 +193,6 @@ for (const finish of [skipPower, finishPowerPeek]) {
     const discards = [...state.discardPile.cards];
     const physical = new Set(allCards(state));
     const held = state.players[0].drawnCard;
-    startPowerResolution(state, 'p1');
     if (finish === finishPowerPeek) {
       usePower(state, 'p1');
       choosePowerTargets(state, 'p1', usePayload);
@@ -222,7 +211,6 @@ for (const finish of [skipPower, finishPowerPeek]) {
 test('opponent peek accepts each opponent by stable occupied slot and rejects own cards', () => {
   for (const opponent of ['p2', 'p3', 'p4']) {
     const state = drawnPower(9);
-    discardDrawnCard(state, 'p1');
     usePower(state, 'p1');
     rejectsUnchanged(state, () => choosePowerTargets(state, 'p1', usePayload), 'INVALID_POWER_TARGET');
     const hand = state.players.find(player => player.id === opponent).hand;

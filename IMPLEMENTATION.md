@@ -19,7 +19,7 @@ The current player draws once. A held card sits outside the hand until the playe
 
 ## Powers
 
-Only powered deck draws offer **Use** and **Don't use**. Replacement remains available until activation. Using the power reveals the held card publicly before target selection. The last required click submits the selection. Completing or skipping the power discards the held card and ends the turn.
+The drawer receives the private power offer with the deck draw in a single `cardDrawn` event. Only powered deck draws offer **Use** and **Don't use**. Replacement remains available until activation. A single `powerActivated` event reveals the held card publicly and enables target selection for the drawer. The server rejects direct powered discards with `POWER_CHOICE_REQUIRED` and preserves the offer. The last required click submits the selection. Completing or skipping the power discards the held card and ends the turn.
 
 | Card | Effect |
 | --- | --- |
@@ -47,7 +47,6 @@ The board briefly shows the flip and identifies the matcher. [Advice](code/clien
 ## Known limitations and unimplemented features
 
 - Play has no normal ending yet. Calling Cambio, final rounds, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
-- The [server](code/server/src/sockets/handlers/turns.js) sends the private power offer separately from the draw and still accepts a direct powered discard. The client can briefly offer discard before the prompt arrives. That path can leave controls locked because [request completion](code/client/src/game/gameRequests.js) depends on subsequent events and error codes.
 
 ## Automated coverage
 
@@ -57,7 +56,7 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | --- | --- |
 | IT-01 — Join through first turn | [Four clients](code/client/test/lobby/lobby.integration.test.jsx), [private deal and readiness](code/server/test/setup/setup.integration.test.js) |
 | IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [final self-match and pickup](code/server/test/matching/matching.integration.test.js) |
-| IT-04, IT-05 and Jack — Powers | [Private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [connected king](code/client/test/powers/peekSwap.integration.test.jsx) |
+| IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [connected king](code/client/test/powers/peekSwap.integration.test.jsx) |
 | IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [delayed result across four boards](code/client/test/matching/delayedResult.integration.test.jsx) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |

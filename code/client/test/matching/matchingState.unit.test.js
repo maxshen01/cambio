@@ -22,7 +22,7 @@ it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing
   state = reduce(reduce(state, flip(target)), result('won', playerId, target));
   if (playerId === 'p1') state = reduce(state, gameplayRequested({ action: 'drawCard', source: 'discard' }));
   state = reduce(state, { type: 'drawnCardReceived', card: {
-    playerId, source: 'discard', faceUp: true, cardId: 5, placedHandSlotId: 1,
+    playerId, source: 'discard', faceUp: true, cardId: 5, availablePower: null, placedHandSlotId: 1,
   } });
   expect(state.cards.filter(card => card.playerId === playerId)).toEqual([{ ...target, faceUp: false }]);
   expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, gameplayRequest: null, turnPending: false });
@@ -59,7 +59,7 @@ it.each(['missing', 'expired', 'different'])('uses the server discard when the r
 });
 
 it('another player winning with the same face preserves an earlier attempt and the held power offer', () => {
-  const offer = reduce(powerClientState(), { type: 'powerAvailable', notice: { power: 'selfPeek' } });
+  const offer = reduce(active(), { type: 'drawnCardReceived', card: { ...powerClientState().drawnCard, availablePower: 'selfPeek' } });
   expect(offer.powerPrompt).toBeTruthy();
   const before = { ...offer, matchAttempted: true, discardTop: { cardId: 5 } };
   const state = reduce(reduce(before, flip()), result('won', 'p2'));
@@ -74,7 +74,7 @@ it('only a new discard resets allowances; identical faces reset, draws/exposed t
   let state = reduce(reduce(active(), flip()), result());
   state = reduce(state, { type: 'turnChanged', playerId: 'p1' });
   expect(state.matchAttempted).toBe(true);
-  state = reduce(state, { type: 'drawnCardReceived', card: { playerId: 'p1', source: 'discard', faceUp: true, cardId: 4 } });
+  state = reduce(state, { type: 'drawnCardReceived', card: { playerId: 'p1', source: 'discard', faceUp: true, cardId: 4, availablePower: null } });
   const held = state.drawnCard;
   state = reduce(state, { type: 'discardPileReceived', top: { cardId: 4 } });
   expect(state.matchAttempted).toBe(true);
@@ -86,7 +86,7 @@ it('only a new discard resets allowances; identical faces reset, draws/exposed t
 
 it('an emptied discard preserves allowance and pending source until replacement', () => {
   let state = { ...active(), matchAttempted: true };
-  state = reduce(state, { type: 'drawnCardReceived', card: { playerId: 'p1', source: 'discard', faceUp: true, cardId: 4 } });
+  state = reduce(state, { type: 'drawnCardReceived', card: { playerId: 'p1', source: 'discard', faceUp: true, cardId: 4, availablePower: null } });
   state = reduce(state, { type: 'discardPileReceived', top: null });
   expect(state.matchAttempted).toBe(true);
   expect(state.drawnCard.source).toBe('discard');

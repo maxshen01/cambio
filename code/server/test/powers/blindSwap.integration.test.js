@@ -5,19 +5,13 @@ import { powerRoom } from '../helpers/powerRoom.js';
 import { nextEvent } from '../helpers/socket.js';
 
 for (const skip of [false, true]) {
-  test(`Jack ${skip ? 'Skip after activation' : 'swap'}: private activation and ordered, facedown resolution`, async t => {
+  test(`Jack ${skip ? 'Skip after activation' : 'swap'}: public activation and ordered, facedown resolution`, async t => {
     const room = await powerRoom(t, 11);
     const { clients, records, gameState: state, held } = room;
     await room.draw();
-    await room.start();
-    records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-      { event: 'powerResolutionStarted', payload: { playerId: clients[0].id } },
-      ...(index === 0 ? [{ event: 'powerAvailable', payload: { power: 'blindSwap' } }] : []),
-    ]));
-    room.clear();
     await room.activate();
     records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-      { event: 'powerCardRevealed', payload: { playerId: clients[0].id, faceUp: true, cardId: held.cardId } },
+      { event: 'powerActivated', payload: { playerId: clients[0].id, cardId: held.cardId, power: held.power } },
     ]));
     const firstIndex = 0;
     const targets = { first: { playerId: clients[firstIndex].id, handSlotId: 1 }, second: { playerId: clients[2].id, handSlotId: 1 } };
@@ -48,7 +42,7 @@ for (const skip of [false, true]) {
 
 test('Jack rejection is requester-only and preserves public activation for retry', async t => {
   const room = await powerRoom(t, 11);
-  await room.draw(); await room.start(); await room.activate();
+  await room.draw(); await room.activate();
   const { clients, observer, gameState: state, records } = room;
   const first = { playerId: clients[0].id, handSlotId: 1 };
   for (const [client, payload, code] of [

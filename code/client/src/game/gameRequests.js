@@ -30,7 +30,7 @@ export function reconcileGameplayRequest(before, next, action) {
       || request.action === 'chooseCardToGive' && before.pendingMatch?.stage === 'awaitingPenalty'
       && before.pendingMatch.matcherPlayerId === before.identity?.playerId && next.pendingMatch === null;
   }
-  if (action.type === 'powerCardRevealed') finished = request.action === 'usePower' && action.card.playerId === before.identity?.playerId;
+  if (action.type === 'powerActivated') finished = request.action === 'usePower' && action.notice.playerId === before.identity?.playerId;
   if (action.type === 'powerPeekResult') finished = request.action === 'choosePowerTargets'
     && before.turnPlayerId === before.identity?.playerId && next.powerPeekTargets !== before.powerPeekTargets;
   if (action.type === 'turnChanged') finished = ['discardDrawnCard', 'swapDrawnCard', 'skipPower', 'finishPowerPeek', 'choosePowerTargets', 'choosePowerSwap'].includes(request.action)
@@ -49,7 +49,7 @@ function requestErrorMatches(request, code) {
   if (code === 'NOT_YOUR_TURN' || code === 'MATCH_RESOLVING') return true;
   if (request.action === 'drawCard') return ['INVALID_DRAW_SOURCE', 'DRAW_NOT_AVAILABLE', 'DECK_EMPTY', 'DISCARD_EMPTY'].includes(code);
   if (request.action === 'swapDrawnCard' || request.action === 'discardDrawnCard') {
-    return ['RESOLUTION_NOT_AVAILABLE', 'NO_DRAWN_CARD', ...(request.action === 'swapDrawnCard' ? ['INVALID_TARGET'] : ['MUST_SWAP_DISCARD_DRAW'])].includes(code);
+    return ['RESOLUTION_NOT_AVAILABLE', 'NO_DRAWN_CARD', ...(request.action === 'swapDrawnCard' ? ['INVALID_TARGET'] : ['MUST_SWAP_DISCARD_DRAW', 'POWER_CHOICE_REQUIRED'])].includes(code);
   }
   return ['POWER_NOT_AVAILABLE', 'INVALID_POWER_ACTION', 'INVALID_POWER_TARGET', 'INVALID_TARGET_COUNT', 'SWAP_NOT_ALLOWED'].includes(code);
 }

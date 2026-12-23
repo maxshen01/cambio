@@ -9,7 +9,7 @@ for (const rank of [12, 13]) {
     const room = await powerRoom(t, rank);
     const { clients, records, gameState: state, held } = room;
     const owner = clients[0];
-    await room.draw(); await room.start(); await room.activate();
+    await room.draw(); await room.activate();
     const peekTargets = rank === 12
       ? [{ playerId: clients[1].id, handSlotId: 1 }]
       : [1, 2].map(handSlotId => ({ playerId: clients[0].id, handSlotId }));

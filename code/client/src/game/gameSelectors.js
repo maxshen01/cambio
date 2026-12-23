@@ -50,7 +50,7 @@ export function selectGameClient(state) {
       canChoosePowerSwap: powerChoice && peekSwap && state.powerPrompt?.stage === 'awaitingSwap',
       canSkipPower: powerChoice && (state.powerPrompt?.stage === 'awaitingChoice' || state.powerPrompt?.stage === 'awaitingTargets'
         || peekSwap && state.powerPrompt?.stage === 'awaitingSwap'),
-      canFinishPowerPeek: powerChoice && definition?.initial.kind === 'peek' && state.powerPrompt?.stage === 'awaitingPeekDone',
+      canFinishPowerPeek: powerChoice && definition?.initial.kind === 'peek' && state.powerPrompt?.stage === 'viewingPeek',
     },
   };
 }

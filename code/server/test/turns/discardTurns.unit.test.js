@@ -27,7 +27,7 @@ test('discard draws expose an older top or empty pile, remain public, and requir
     assert.equal(state.discardPile.cards.at(-1), older);
     assert.equal(state.discardPile.topMatchStatus, older ? 'exposed' : null);
     for (const recipient of state.players) {
-      assert.deepEqual(toDrawnCardView(player, recipient.id), { playerId: 'p4', source: 'discard', faceUp: true, cardId: top.cardId });
+      assert.deepEqual(toDrawnCardView(player, recipient.id), { playerId: 'p4', source: 'discard', faceUp: true, availablePower: null, cardId: top.cardId });
     }
     reject(state, () => discardDrawnCard(state, 'p4'), 'MUST_SWAP_DISCARD_DRAW');
     for (const source of ['deck', 'discard']) reject(state, () => drawCard(state, 'p4', { source }), 'DRAW_NOT_AVAILABLE');
@@ -60,7 +60,7 @@ test('discard draw guards reject without changing state', () => {
   state.pendingMatch = { matcherPlayerId: 'p2', recipientPlayerId: 'p3', stage: 'awaitingGift' };
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'MATCH_RESOLVING');
   state.pendingMatch = null;
-  state.pendingPower = { power: 'selfPeek', stage: 'awaitingChoice' };
+  state.pendingPower = { power: 'selfPeek', stage: 'awaitingTargets' };
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
 });
 
@@ -130,6 +130,9 @@ test('each discard-drawn power replaces without activation or metadata changes',
     const [card] = state.deck.cards.splice(index, 1);
     state.discardPile.cards.push(card);
     drawCard(state, 'p1', { source: 'discard' });
+    for (const recipient of state.players) {
+      assert.equal(toDrawnCardView(state.players[0], recipient.id).availablePower, null);
+    }
     reject(state, () => discardDrawnCard(state, 'p1'), 'MUST_SWAP_DISCARD_DRAW');
     swapDrawnCard(state, 'p1', { target: { playerId: 'p1', handSlotId: 1 } });
     assert.equal(state.players[0].hand[0].card, card);

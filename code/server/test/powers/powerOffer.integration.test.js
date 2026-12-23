@@ -8,21 +8,23 @@ for (const [rank, power] of [[7, 'selfPeek'], [9, 'opponentPeek'], [11, 'blindSw
   test(`${power}: offers privately on draw and activates directly in public order`, async t => {
     const room = await powerRoom(t, rank);
     const { clients, records, gameState: state } = room;
-    const offer = nextEvent(clients[0], 'powerAvailable');
     const draws = clients.map(client => nextEvent(client, 'cardDrawn'));
     clients[0].emit('drawCard', { source: 'deck' });
-    await Promise.all(draws);
-    assert.deepEqual(await offer, { power });
+    const views = await Promise.all(draws);
+    views.forEach((view, index) => assert.deepEqual(view, index === 0
+      ? { playerId: clients[0].id, source: 'deck', faceUp: true, cardId: room.held.cardId, availablePower: power }
+      : { playerId: clients[0].id, source: 'deck', faceUp: false, availablePower: null }));
     await room.drain();
     records.forEach((record, index) => assert.deepEqual(record.map(item => item.event),
-      index === 0 ? ['cardDrawn', 'powerAvailable'] : index === 4 ? [] : ['cardDrawn']));
+      index === 4 ? [] : ['cardDrawn']));
     assert.equal(state.turnStep, 'awaitingDrawnCardResolution');
     assert.equal(state.pendingPower, null);
     assert.equal(state.players[0].drawnCardRevealed, false);
     room.clear();
     await room.activate();
-    records.forEach((record, index) => assert.deepEqual(record.map(item => item.event),
-      index === 4 ? [] : ['powerResolutionStarted', 'powerCardRevealed']));
+    records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
+      { event: 'powerActivated', payload: { playerId: clients[0].id, cardId: room.held.cardId, power } },
+    ]));
     assert.equal(state.pendingPower?.stage, 'awaitingTargets');
     const before = structuredClone(state);
     const error = nextEvent(clients[0], 'error');

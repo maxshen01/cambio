@@ -57,7 +57,7 @@ it('validates occupancy, strips extra fields, and blocks overlapping gameplay be
 it.each(['deck', 'discard'])('blocks both match targets while holding a %s draw', source => {
   const { socket, result } = hook();
   const actions = result.current.actions;
-  act(() => socket.receive('cardDrawn', { playerId: 'p1', source, faceUp: true, cardId: 7 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source, faceUp: true, cardId: 7, availablePower: source === 'deck' ? 'selfPeek' : null }));
   act(() => {
     actions.attemptMatch(ref('p1'));
     actions.attemptMatch(ref('p2'));
@@ -71,8 +71,8 @@ it("rejection restores matching and preserves another player's pending draw", ()
   for (const source of ['deck', 'discard']) {
     const { socket, result, unmount } = hook('p4');
     act(() => {
-      socket.receive('cardDrawn', source === 'deck' ? { playerId: 'p1', source, faceUp: false }
-        : { playerId: 'p1', source, faceUp: true, cardId: 7 });
+      socket.receive('cardDrawn', source === 'deck' ? { playerId: 'p1', source, faceUp: false, availablePower: null }
+        : { playerId: 'p1', source, faceUp: true, cardId: 7, availablePower: null });
       if (source === 'discard') socket.receive('discardPileUpdated', { top: { cardId: 4 } });
     });
     const held = result.current.state.drawnCard;
@@ -114,7 +114,7 @@ it('another player result, draw, turn, penalty, warning, or unrelated error cann
     match(socket, 'wrong', 'p3', ref('p4'));
     penalty(socket, ref('p3', 5));
     socket.receive('turnChanged', { playerId: 'p2' });
-    socket.receive('cardDrawn', { playerId: 'p2', source: 'deck', faceUp: false });
+    socket.receive('cardDrawn', { playerId: 'p2', source: 'deck', faceUp: false, availablePower: null });
     socket.receive('handLimitWarning', { cardCount: 8, maxCards: 8 });
     socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Unrelated' });
     actions.attemptMatch(ref('p3'));
@@ -141,7 +141,7 @@ it('matching broadcasts cannot unlock a pending deck draw or replacement', () =>
     actions.attemptMatch(ref()); actions.drawFromDeck();
   });
   expect(commands(socket).map(item => item.event)).toEqual(['drawCard']);
-  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null }));
   act(() => {
     actions.replaceHandCard(1);
     match(socket, 'sameRankNoEffect', 'p4', ref('p3'));
@@ -287,8 +287,7 @@ it('unrelated matching results/errors cannot release a power activation or erase
   const { socket, result } = hook();
   const actions = result.current.actions;
   act(() => {
-    socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 });
-    socket.receive('powerAvailable', { power: 'selfPeek' });
+    socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7, availablePower: 'selfPeek' });
     actions.usePower();
     match(socket, 'ineligible', 'p3', ref('p4'));
     socket.receive('error', { code: 'MATCH_NOT_AVAILABLE', message: 'Unrelated match' });
@@ -296,9 +295,7 @@ it('unrelated matching results/errors cannot release a power activation or erase
   });
   expect(commands(socket).map(item => item.event)).toEqual(['usePower']);
   expect(result.current.state).toMatchObject({ pendingPowerAction: 'usePower', turnPending: true });
-  act(() => socket.receive('powerResolutionStarted', { playerId: 'p1' }));
-  expect(result.current.state.turnPending).toBe(true);
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('powerActivated', { playerId: 'p1', power: 'selfPeek', cardId: 7 }));
   expect(result.current.state.gameplayRequest).toBeNull();
   expect(result.current.permissions.canChoosePowerTargets).toBe(true);
 });

@@ -16,7 +16,7 @@ function activeClient() {
     socket.receive('playerJoined', { players });
     socket.receive('dealComplete', { cards: players.map(player => ({ playerId: player.playerId, handSlotId: 1, faceUp: false })) });
     socket.receive('turnChanged', { playerId: 'p1' });
-    socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 });
+    socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null });
   });
   return { socket, ...hook, players };
 }
@@ -31,7 +31,7 @@ for (const reason of ['PLAYER_DISCONNECTED', 'SERVER_ERROR']) {
       act(() => socket.receive('playerDisconnected', { players: players.map(player =>
         player.playerId === 'p4' ? { ...player, connected: false } : player) }));
       expect(result.current.state.stage).toBe('active');
-      expect(result.current.state.drawnCard.cardId).toBe(7);
+      expect(result.current.state.drawnCard.cardId).toBe(6);
       expect(result.current.state.players[3].connected).toBe(false);
     }
     act(() => socket.receive('gameAborted', { reason, ...(reason === 'PLAYER_DISCONNECTED' ? { playerId: 'p4' } : {}), lobby }));

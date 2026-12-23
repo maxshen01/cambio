@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { attemptMatch, chooseCardToGive } from '../../src/game/matchSettlement.js';
 import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
-import { usePower, skipPower, startPowerResolution, choosePowerTargets, choosePowerSwap, finishPowerPeek } from '../../src/game/turns/powers.js';
+import { usePower, skipPower, choosePowerTargets, choosePowerSwap, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { activeGame, allCards, rejectsUnchanged } from '../helpers/activeGame.js';
 
 const target = (playerId, handSlotId = 1) => ({ target: { playerId, handSlotId } });
@@ -152,7 +152,6 @@ test('gift settlement blocks all turn actions but permits other unused players t
     () => drawCard(state, 'p1', { source: 'deck' }),
     () => discardDrawnCard(state, 'p1'),
     () => swapDrawnCard(state, 'p1', target('p1')),
-    () => startPowerResolution(state, 'p1'),
     () => usePower(state, 'p1'),
     () => choosePowerTargets(state, 'p1', {}),
     () => choosePowerSwap(state, 'p1', {}),

@@ -45,7 +45,7 @@ test('a final self-match followed by a discard pickup restores one card and pass
   assert.equal(state.turn, next.id);
   assert.equal(state.turnStep, 'awaitingDraw');
   expectPublic(room, [
-    { event: 'cardDrawn', payload: { playerId: player.id, source: 'discard', faceUp: true, cardId: card.cardId, placedHandSlotId: 1 } },
+    { event: 'cardDrawn', payload: { playerId: player.id, source: 'discard', faceUp: true, availablePower: null, cardId: card.cardId, placedHandSlotId: 1 } },
     { event: 'discardPileUpdated', payload: { top: { cardId: older.cardId } } },
     { event: 'turnChanged', payload: { playerId: next.id } },
   ]);
@@ -168,8 +168,6 @@ test('matching is allowed during a power offer and blocked throughout activated 
   room.clear();
   await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 1));
   assert.deepEqual(room.records[0].slice(0, 2).map(item => item.event), ['flipCard', 'matchResult']);
-  await room.start();
-  await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
   await room.activate();
   await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
   await sendMatchAction(room, 0, 'choosePowerTargets', { peekTargets: [matchTarget(room, 0).target, matchTarget(room, 1).target] });

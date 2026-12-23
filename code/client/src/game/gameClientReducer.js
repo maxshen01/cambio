@@ -3,7 +3,7 @@ import {
   applyDeal, beginTurn, clearDisconnectedSession, confirmReadiness,
   receiveDrawnCard, resolveDiscard, resolveSwap, returnToLobby,
 } from './gameTransitions.js';
-import { clearedPowerState, startPower, offerPower, revealPowerCard, receivePowerPeek,
+import { clearedPowerState, activatePower, receivePowerPeek,
   requestPowerAction, rejectPowerAction } from './powerTransitions.js';
 import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
   receivePenalty, receiveHandLimitWarning, expireMatchReveal } from './matchTransitions.js';
@@ -76,12 +76,8 @@ function reduceGameClient(state, action) {
       return resolveDiscard(state, action.top);
     case 'cardSwapReceived':
       return resolveSwap(state, action.notice);
-    case 'powerResolutionStarted':
-      return startPower(state, action.notice);
-    case 'powerAvailable':
-      return offerPower(state, action.notice);
-    case 'powerCardRevealed':
-      return revealPowerCard(state, action.card);
+    case 'powerActivated':
+      return activatePower(state, action.notice);
     case 'powerPeekResult':
       return receivePowerPeek(state, action.notice);
     case 'readyRequested':

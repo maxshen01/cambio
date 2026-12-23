@@ -54,7 +54,7 @@ it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baselin
     ...props(), canReady: false, turnPlayerId: 'p1',
     cards: cards().map(({ playerId, handSlotId }) => ({ playerId, handSlotId, faceUp: false })),
     drawnCard: { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 },
-    power: { resolving: true, prompt: { power, stage: 'awaitingChoice' }, peekTargets: [],
+    power: { resolving: false, prompt: { power, stage: 'awaitingChoice' }, peekTargets: [],
       pendingAction: null, canUse: true, canChooseTargets: false, canSkip: true, canFinishPeek: false,
       onUse: vi.fn(), onChooseTargets: vi.fn(), onSkip: vi.fn(), onFinishPeek: vi.fn() },
   };
@@ -62,7 +62,7 @@ it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baselin
   await finish(CARD_BACK_IMAGE, CARD_IMAGES[7]);
   const shared = screen.getByRole('img', { name: 'Drawn card for Player 1, face up' });
   const viewing = { ...boardProps, power: { ...boardProps.power,
-    prompt: { power, stage: 'awaitingPeekDone' }, canUse: false, canSkip: false, canFinishPeek: true,
+    resolving: true, prompt: { power, stage: 'viewingPeek' }, canUse: false, canSkip: false, canFinishPeek: true,
     peekTargets: [{ playerId: power === 'selfPeek' ? 'p1' : 'p2', handSlotId: 2, faceUp: true, cardId: 12 }],
   } };
   view.rerender(<GameBoard {...viewing} />);

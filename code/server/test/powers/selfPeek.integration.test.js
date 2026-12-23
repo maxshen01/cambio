@@ -6,22 +6,15 @@ import { nextEvent } from '../helpers/socket.js';
 import { createGameState } from '../../src/game/state.js';
 
 for (const [rank, skip] of [[7, false], [9, false], [7, 'before']]) {
-  const power = rank < 9 ? 'selfPeek' : 'opponentPeek';
-  test(`${rank}: ${skip ? 'Skip ' + skip + ' activation' : 'Use then select a target and close the peek'} publishes private prompts and ordered completion`, async t => {
+  test(`${rank}: ${skip ? 'Skip ' + skip + ' activation' : 'Use then select a target and close the peek'} preserves peek privacy and ordered completion`, async t => {
     const room = await powerRoom(t, rank);
     const { clients, gameState: state, held, records } = room;
     const owner = clients[0];
     await room.draw();
-    await room.start();
-    records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-      { event: 'powerResolutionStarted', payload: { playerId: owner.id } },
-      ...(index === 0 ? [{ event: 'powerAvailable', payload: { power } }] : []),
-    ]));
-    room.clear();
     if (skip !== 'before') {
       await room.activate();
       records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-        { event: 'powerCardRevealed', payload: { playerId: owner.id, faceUp: true, cardId: held.cardId } },
+        { event: 'powerActivated', payload: { playerId: owner.id, cardId: held.cardId, power: held.power } },
       ]));
       room.clear();
     }
@@ -78,11 +71,11 @@ test('simple peek: invalid power requests are private, immutable, and emit no re
   await rejected(observer, 'usePower', {}, 'NOT_IN_ROOM');
   await rejected(clients[1], 'choosePowerTargets', {}, 'NOT_YOUR_TURN');
   await room.draw();
-  await room.start();
-  await rejected(owner, 'discardDrawnCard', {}, 'RESOLUTION_NOT_AVAILABLE');
+  await rejected(owner, 'discardDrawnCard', {}, 'POWER_CHOICE_REQUIRED');
   await rejected(owner, 'finishPowerPeek', {}, 'POWER_NOT_AVAILABLE');
   await rejected(owner, 'choosePowerTargets', { peekTarget: target }, 'POWER_NOT_AVAILABLE');
   await room.activate();
+  await rejected(owner, 'discardDrawnCard', {}, 'RESOLUTION_NOT_AVAILABLE');
   await rejected(owner, 'usePower', {}, 'POWER_NOT_AVAILABLE');
   await rejected(owner, 'choosePowerTargets', { peekTarget: { playerId: owner.id, handSlotId: 8 } }, 'INVALID_POWER_TARGET');
   const peek = nextEvent(owner, 'powerPeekResult');
@@ -96,7 +89,6 @@ for (const peek of [false, true]) {
   test(`power departure during ${peek ? 'peek viewing' : 'power choice'} clears live power state`, async t => {
     const room = await powerRoom(t, 7);
     await room.draw();
-    await room.start();
     const { clients, gameState: state } = room;
     if (peek) {
       await room.activate();

@@ -14,8 +14,8 @@ test('one deck draw stays outside the hand and only its owner sees its face', ()
   assert.equal(state.players[0].drawnCard, top);
   assert.equal(state.players[0].hand.length, 4);
   assert.equal(state.turnStep, 'awaitingDrawnCardResolution');
-  assert.deepEqual(toDrawnCardView(state.players[0], 'p1'), { playerId: 'p1', source: 'deck', faceUp: true, cardId: top.cardId });
-  assert.deepEqual(toDrawnCardView(state.players[0], 'p2'), { playerId: 'p1', source: 'deck', faceUp: false });
+  assert.deepEqual(toDrawnCardView(state.players[0], 'p1'), { playerId: 'p1', source: 'deck', faceUp: true, availablePower: top.power, cardId: top.cardId });
+  assert.deepEqual(toDrawnCardView(state.players[0], 'p2'), { playerId: 'p1', source: 'deck', faceUp: false, availablePower: null });
   assert.equal(allCards(state).length, 108);
 });
 
@@ -54,7 +54,7 @@ test('ordinary and red face cards discard immediately without a power', () => {
   for (const [rank, suit] of [[1, 'clubs'], [12, 'hearts'], [13, 'diamonds']]) {
     const state = drawnPower(rank, 'p1', suit);
     const held = state.players[0].drawnCard;
-    assert.deepEqual(discardDrawnCard(state, 'p1'), { kind: 'completed' });
+    discardDrawnCard(state, 'p1');
     assert.equal(state.discardPile.cards.at(-1), held);
     assert.equal(state.pendingPower, null);
     assert.equal(state.turn, 'p2');
@@ -63,18 +63,15 @@ test('ordinary and red face cards discard immediately without a power', () => {
 
 for (const power of ['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap']) {
   for (const action of ['discard', 'swap']) {
-    test(`${power}: deck ${action} only activates a directly discarded power`, () => {
+    test(`${power}: deck ${action} never activates the power`, () => {
       const state = activeGame();
       const index = state.deck.cards.findIndex(card => card.power === power);
       const [card] = state.deck.cards.splice(index, 1);
       state.deck.cards.push(card);
       drawCard(state, 'p1', { source: 'deck' });
       if (action === 'discard') {
-        assert.deepEqual(discardDrawnCard(state, 'p1'), { kind: 'powerStarted', playerId: 'p1', power });
+        reject(state, () => discardDrawnCard(state, 'p1'), 'POWER_CHOICE_REQUIRED');
         assert.equal(state.players[0].drawnCard, card);
-        assert.equal(state.discardPile.cards.length, 0);
-        assert.equal(state.turn, 'p1');
-        assert.equal(state.pendingPower?.stage, 'awaitingChoice');
         skipPower(state, 'p1');
       } else swapDrawnCard(state, 'p1', { target: { playerId: 'p1', handSlotId: 2 } });
       assert.equal(state.turn, 'p2');
@@ -154,7 +151,8 @@ test('long-running deck turns repeatedly refill without losing or duplicating ca
     drawCard(state, id, { source: 'deck' }, () => 0);
     if (state.deck.cards.length >= before) refills++;
     if (turn % 2) swapDrawnCard(state, id, { target: { playerId: id, handSlotId: 1 } }, () => 0);
-    else if (discardDrawnCard(state, id, () => 0).kind === 'powerStarted') skipPower(state, id, () => 0);
+    else if (state.players.find(player => player.id === id).drawnCard.power) skipPower(state, id, () => 0);
+    else discardDrawnCard(state, id, () => 0);
     assert.equal(allCards(state).length, 108);
     assert.deepEqual(new Set(allCards(state)), original);
   }

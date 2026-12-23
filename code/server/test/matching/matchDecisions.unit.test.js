@@ -6,7 +6,7 @@ import { createGameState, resetSetup } from '../../src/game/state.js';
 import { resetAbortedGame } from '../../src/game/recovery.js';
 import { dealIfReady } from '../../src/game/setup.js';
 import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
-import { startPowerResolution, usePower, choosePowerTargets, finishPowerPeek, choosePowerSwap, skipPower } from '../../src/game/turns/powers.js';
+import { usePower, choosePowerTargets, finishPowerPeek, choosePowerSwap, skipPower } from '../../src/game/turns/powers.js';
 import { addPenaltyCard, giveCardWithPenalty } from '../../src/game/handAdditions.js';
 import { activeGame, allCards, drawnPower, rejectsUnchanged } from '../helpers/activeGame.js';
 
@@ -204,8 +204,6 @@ test('winning removal may empty a hand without compacting slots or changing its 
 function powerStage(rank, stage) {
   const state = drawnPower(rank);
   if (stage === 'offer') return state;
-  startPowerResolution(state, 'p1');
-  if (stage === 'awaitingChoice') return state;
   usePower(state, 'p1');
   if (stage === 'awaitingTargets') return state;
   choosePowerTargets(state, 'p1', rank === 7 ? { peekTarget: target().target }
@@ -217,7 +215,7 @@ function powerStage(rank, stage) {
 
 test('every applicable stage of all five powers blocks matching, while unactivated offers permit it', () => {
   for (const rank of [7, 9, 11, 12, 13]) {
-    const stages = ['offer', 'awaitingChoice', 'awaitingTargets', ...(rank !== 11 ? ['awaitingPeekDone'] : []), ...(rank >= 12 ? ['awaitingSwap'] : [])];
+    const stages = ['offer', 'awaitingTargets', ...(rank !== 11 ? ['viewingPeek'] : []), ...(rank >= 12 ? ['awaitingSwap'] : [])];
     for (const stage of stages) {
       const state = powerStage(rank, stage);
       if (stage === 'offer') {
@@ -301,13 +299,13 @@ test('ordinary discards and replacements reset all allowances, including identic
 
 test('every power completion and skip discards a new card and clears allowances', () => {
   for (const rank of [7, 9, 11, 12, 13]) {
-    for (const stage of ['offer', 'awaitingChoice', 'awaitingTargets', ...(rank >= 12 ? ['awaitingSwap'] : [])]) {
+    for (const stage of ['offer', 'awaitingTargets', ...(rank >= 12 ? ['awaitingSwap'] : [])]) {
       const state = powerStage(rank, stage);
       state.matchAttemptedBy.add('p2');
       skipPower(state, 'p1');
       assert.deepEqual(state.matchAttemptedBy, new Set());
     }
-    const state = powerStage(rank, rank === 11 ? 'awaitingTargets' : 'awaitingPeekDone');
+    const state = powerStage(rank, rank === 11 ? 'awaitingTargets' : 'viewingPeek');
     state.matchAttemptedBy.add('p2');
     const pair = { first: target().target, second: target('p2').target };
     if (rank === 11) choosePowerTargets(state, 'p1', pair);

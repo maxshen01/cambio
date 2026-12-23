@@ -19,13 +19,12 @@
  * @typedef {1 | 2 | 3 | 4 | 5 | 6 | 7 | 8} HandSlotId
  * @typedef {{ playerId: string, handSlotId: HandSlotId } & ({ faceUp: true, cardId: number } | { faceUp: false, cardId?: never })} CardView
  * @typedef {{ playerId: string } & ({ faceUp: true, cardId: number } | { faceUp: false, cardId?: never })} DrawnCardView
- * @typedef {(DrawnCardView & { source: 'deck' | 'discard', placedHandSlotId?: never }) |
- *   { playerId: string, source: 'discard', faceUp: true, cardId: number, placedHandSlotId: HandSlotId }} CardDrawnNotice
+ * @typedef {DrawnCardView & { source: 'deck' | 'discard' }} HeldCardView
+ * @typedef {(HeldCardView & { availablePower: import('./powerDefinitions.js').Power | null, placedHandSlotId?: never }) |
+ *   { playerId: string, source: 'discard', faceUp: true, cardId: number, availablePower: null, placedHandSlotId: HandSlotId }} CardDrawnNotice
  * @typedef {{ cards: CardView[] }} DealComplete
  * @typedef {{ peekTarget: HandSlotRef } | { peekTargets: HandSlotRef[] } | PlayerSwap} ChoosePowerTargetsRequest
- * @typedef {{ playerId: string }} PowerResolutionStarted
- * @typedef {{ power: import('./powerDefinitions.js').Power }} PowerAvailable Owner-only offer after a powered deck draw, or after the legacy discard-start path.
- * @typedef {{ playerId: string, faceUp: true, cardId: number }} PowerCardRevealed
+ * @typedef {{ playerId: string, cardId: number, power: import('./powerDefinitions.js').Power }} PowerActivated
  * @typedef {{ targets: CardView[] }} PowerPeekResult
  * @typedef {{ target: HandSlotRef }} MatchRequest
  * @typedef {{ target: HandSlotRef }} GiftRequest
@@ -37,7 +36,7 @@
  * @typedef {{ from: HandSlotRef, to: HandSlotRef, card: FacedownCardView }} CardGiven
  * @typedef {{ target: HandSlotRef, card: FacedownCardView }} PenaltyCardDrawn
  * @typedef {{ cardCount: 8, maxCards: 8 }} HandLimitWarning
- * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} GameErrorCode
+ * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'POWER_CHOICE_REQUIRED' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} GameErrorCode
  * @typedef {{ code: GameErrorCode, message: string }} GameError
  * @typedef {Object} ClientEvents
  * @property {(payload: JoinRequest, ack?: (identity: JoinAck) => void) => void} joinRoom
@@ -64,9 +63,7 @@
  * @property {(payload: CardDrawnNotice) => void} cardDrawn
  * @property {(payload: DiscardPileUpdated) => void} discardPileUpdated
  * @property {(payload: CardSwapNotice) => void} cardSwapped
- * @property {(payload: PowerResolutionStarted) => void} powerResolutionStarted
- * @property {(payload: PowerAvailable) => void} powerAvailable
- * @property {(payload: PowerCardRevealed) => void} powerCardRevealed
+ * @property {(payload: PowerActivated) => void} powerActivated
  * @property {(payload: PowerPeekResult) => void} powerPeekResult
  * @property {(payload: HandSlotRef & { faceUp: true, cardId: number }) => void} flipCard
  * @property {(payload: Match) => void} matchResult

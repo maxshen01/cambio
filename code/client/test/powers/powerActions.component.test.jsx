@@ -4,23 +4,22 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useGameClient } from '../../src/game/useGameClient.js';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, startPower, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
+import { activatePowerClient, activation, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
 
-function hook(localId = 'p1') {
+function hook(localId = 'p1', power = 'selfPeek') {
   const socket = new FakeSocket();
   const rendered = renderHook(() => useGameClient(socket), { wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => activatePowerClient(socket, localId));
+  act(() => activatePowerClient(socket, localId, power));
   return { socket, ...rendered };
 }
 const commands = socket => socket.emissions.filter(entry => entry.event !== 'joinRoom');
 
 it('sends peek completion before a post-peek swap in the same burst and guards stale callbacks', () => {
-  const { socket, result } = hook();
+  const { socket, result } = hook('p1', 'twoPeekSwap');
   const actions = result.current.actions;
-  act(() => startPower(socket, 'p1', 'twoPeekSwap'));
   act(() => actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 13 }));
+  act(() => socket.receive('powerActivated', activation('twoPeekSwap')));
   const targets = [{ playerId: 'p1', handSlotId: 1 }, { playerId: 'p1', handSlotId: 2 }];
   act(() => {
     actions.choosePowerTargets([targets[0]]);
@@ -48,11 +47,10 @@ it('sends peek completion before a post-peek swap in the same burst and guards s
 });
 
 it('Jack validates current pair occupancy and ownership and locks even stale action callbacks', () => {
-  const { socket, result } = hook();
+  const { socket, result } = hook('p1', 'blindSwap');
   const actions = result.current.actions;
-  act(() => startPower(socket, 'p1', 'blindSwap'));
   act(() => actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 11 }));
+  act(() => socket.receive('powerActivated', activation('blindSwap')));
   const first = { playerId: 'p2', handSlotId: 1 };
   const second = { playerId: 'p3', handSlotId: 1 };
   act(() => {
@@ -81,20 +79,18 @@ it('activation and confirmation use one immediate lock and ignore duplicate reve
   const { socket, result } = hook();
   const old = result.current.actions;
   act(() => {
-    socket.receive('powerResolutionStarted', { playerId: 'p1' });
-    old.usePower(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    old.drawFromDeck(); old.replaceHandCard(1);
+    old.discardDrawnCard(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
+    old.drawFromDeck();
   });
   expect(commands(socket)).toEqual([]);
-  act(() => socket.receive('powerAvailable', { power: 'selfPeek' }));
   act(() => { old.usePower(); old.usePower(); old.skipPower(); });
   expect(commands(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
   expect(result.current.permissions.canChoosePowerTargets).toBe(false);
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('powerActivated', activation()));
   expect(result.current.permissions).toMatchObject({ canUsePower: false, canChoosePowerTargets: true, canSkipPower: true });
   act(() => {
     old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 });
+    socket.receive('powerActivated', activation());
     old.choosePowerTargets({ playerId: 'p1', handSlotId: 3 }); old.skipPower(); old.usePower();
   });
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets']);
@@ -105,12 +101,11 @@ it('activation and confirmation use one immediate lock and ignore duplicate reve
 
 it('rejected activation and target submission restore their own stages and Skip remains locked', () => {
   const { socket, result } = hook();
-  act(() => startPower(socket));
   act(() => result.current.actions.usePower());
   act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry activation' }));
   expect(result.current.permissions.canUsePower).toBe(true);
   act(() => result.current.actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('powerActivated', activation()));
   act(() => result.current.actions.choosePowerTargets({ playerId: 'p1', handSlotId: 8 }));
   expect(commands(socket)).toHaveLength(2);
   act(() => result.current.actions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }));
@@ -131,7 +126,7 @@ it('rejected activation and target submission restore their own stages and Skip 
 
 it('keeps peek faces visible until closed, hides them while closing, restores on rejection, and erases on completion', () => {
   const { socket, result } = hook();
-  act(() => { startPower(socket); revealPeek(socket); });
+  act(() => revealPeek(socket));
   vi.useFakeTimers();
   try {
     act(() => vi.advanceTimersByTime(60000));
@@ -153,7 +148,7 @@ it('keeps peek faces visible until closed, hides them while closing, restores on
 
 it('gives opponents public held-card faces and facedown targets but no power commands', () => {
   const { socket, result } = hook('p2');
-  act(() => { startPower(socket, 'p2'); revealPeek(socket); });
+  act(() => revealPeek(socket));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 });
   expect(result.current.view.powerPeekTargets).toEqual([{ playerId: 'p1', handSlotId: 2, faceUp: false }]);
   expect(result.current.state.powerPrompt).toBeNull();
@@ -163,7 +158,7 @@ it('gives opponents public held-card faces and facedown targets but no power com
 
 it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/late events after %s', boundary => {
   const { socket, result } = hook();
-  act(() => { startPower(socket); revealPeek(socket); });
+  act(() => revealPeek(socket));
   const old = result.current.actions;
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
@@ -171,7 +166,7 @@ it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/
     else if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
     else socket.disconnect();
     old.finishPowerPeek(); old.skipPower(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    startPower(socket); revealPeek(socket);
+    revealPeek(socket);
   });
   expect(commands(socket)).toEqual([]);
   expect(result.current.state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null });
@@ -181,7 +176,7 @@ it('cleans all StrictMode listeners and ignores saved callbacks after unmount/so
   const socket = new FakeSocket();
   const rendered = renderHook(({ connection }) => useGameClient(connection), { initialProps: { connection: socket }, wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => { activatePowerClient(socket); startPower(socket); });
+  act(() => activatePowerClient(socket));
   const oldActions = rendered.result.current.actions;
   const late = powerEvents.map(event => [...socket.listeners.get(event)][0]);
   for (const event of powerEvents) expect(socket.listeners.get(event).size).toBe(1);
@@ -190,21 +185,20 @@ it('cleans all StrictMode listeners and ignores saved callbacks after unmount/so
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   const before = rendered.result.current.state;
   act(() => {
-    late[0]({ playerId: 'p1' }); late[1]({ power: 'selfPeek' });
-    late[2]({ playerId: 'p1', faceUp: true, cardId: 8 }); late[3](peek);
+    late[0](activation()); late[1](peek);
     oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower();
   });
   expect(rendered.result.current.state).toBe(before);
   expect(commands(socket)).toEqual([]);
   rendered.unmount();
   for (const listeners of replacement.listeners.values()) expect(listeners.size).toBe(0);
-  act(() => { late[3](peek); oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower(); });
+  act(() => { late[1](peek); oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower(); });
   expect(commands(socket)).toEqual([]);
 });
 
 it('opponent actions reject own/missing targets and lock all turn commands immediately', () => {
-  const { socket, result } = hook();
-  act(() => { startPower(socket, 'p1', 'opponentPeek'); socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 9 }); });
+  const { socket, result } = hook('p1', 'opponentPeek');
+  act(() => socket.receive('powerActivated', activation('opponentPeek')));
   act(() => {
     for (const target of [{ playerId: 'p1', handSlotId: 2 }, { playerId: 'outsider', handSlotId: 2 }, { playerId: 'p2', handSlotId: 8 }]) result.current.actions.choosePowerTargets(target);
   });

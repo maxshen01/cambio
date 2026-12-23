@@ -1,29 +1,23 @@
 // Two-stage powers retain the held card until a separate swap or skip completes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { discardDrawnCard } from '../../src/game/turns/actions.js';
 import { choosePowerTargets, finishPowerPeek, choosePowerSwap, skipPower, usePower } from '../../src/game/turns/powers.js';
 import { drawnPower, rejectsUnchanged as rejects, allCards } from '../helpers/activeGame.js';
 
 const ref = (playerId, handSlotId = 1) => ({ playerId, handSlotId });
 const pair = { first: ref('p2'), second: ref('p3') };
-function pending(rank = 12, suit = 'clubs', id = 'p1') {
-  const state = drawnPower(rank, id, suit);
-  discardDrawnCard(state, id);
-  return state;
-}
 function viewing(rank = 12, id = 'p1') {
-  const state = pending(rank, 'clubs', id);
+  const state = drawnPower(rank, id);
   usePower(state, id);
   choosePowerTargets(state, id, { peekTargets: rank === 12 ? [ref('p1')] : [ref('p1'), ref('p1', 2)] });
   return state;
 }
 for (const rank of [12, 13]) {
   test(`${rank}: closing a peek and swapping an independent pair ends the turn exactly once`, () => {
-    const state = pending(rank);
+    const state = drawnPower(rank);
     const original = new Set(allCards(state));
     const held = state.players[0].drawnCard;
-    assert.equal(state.pendingPower?.power, rank === 12 ? 'onePeekSwap' : 'twoPeekSwap');
+    assert.equal(held.power, rank === 12 ? 'onePeekSwap' : 'twoPeekSwap');
     usePower(state, 'p1');
     const targets = rank === 12 ? [ref('p1')] : [ref('p1'), ref('p1', 2)];
     const result = choosePowerTargets(state, 'p1', { peekTargets: targets });
@@ -54,7 +48,7 @@ for (const rank of [12, 13]) {
   });
 
   test(`${rank}: count, distinctness, shape, and occupancy errors preserve the stage`, () => {
-    const state = pending(rank);
+    const state = drawnPower(rank);
     rejects(state, () => choosePowerSwap(state, 'p1', pair), 'POWER_NOT_AVAILABLE');
     usePower(state, 'p1');
     for (const payload of [{}, { peekTargets: null }, { peekTarget: ref('p1') }]) {
@@ -75,9 +69,9 @@ for (const rank of [12, 13]) {
     rejects(state, () => choosePowerSwap(state, 'observer', pair), 'NOT_IN_ROOM');
     rejects(state, () => choosePowerTargets(state, 'p1', { peekTargets: valid }), 'POWER_NOT_AVAILABLE');
   });
-  for (const stage of ['awaitingChoice', 'awaitingTargets', 'awaitingSwap']) {
+  for (const stage of ['offer', 'awaitingTargets', 'awaitingSwap']) {
     test(`${rank}: Skip at ${stage} preserves hands and completes`, () => {
-      const state = stage === 'awaitingSwap' ? viewing(rank) : pending(rank);
+      const state = stage === 'awaitingSwap' ? viewing(rank) : drawnPower(rank);
       if (stage === 'awaitingTargets') usePower(state, 'p1');
       if (stage === 'awaitingSwap') finishPowerPeek(state, 'p1');
       const hands = structuredClone(state.players.map(p => p.hand));

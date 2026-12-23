@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../src/App.jsx';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, startPower, revealPeek, players, cards } from '../helpers/powerClient.js';
+import { activatePowerClient, activation, revealPeek, players, cards } from '../helpers/powerClient.js';
 import { CARD_BACK_IMAGE, CARD_IMAGES } from '../../../shared/cardCatalog.js';
 
 async function board(localId = 'p1', power = 'selfPeek') {
@@ -14,41 +14,24 @@ async function board(localId = 'p1', power = 'selfPeek') {
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => activatePowerClient(socket, localId));
+  act(() => activatePowerClient(socket, localId, power));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
-  act(() => startPower(socket, localId, power));
   return { socket, user };
 }
 const powerRequests = socket => socket.emissions.filter(entry => ['usePower', 'choosePowerTargets', 'skipPower', 'finishPowerPeek'].includes(entry.event));
 const own = () => within(screen.getByRole('listitem', { name: 'Seat 1' }));
 const slot = id => own().getByRole('img', { name: `Slot ${id}, face down` }).closest('[data-slot]');
-const activate = socket => act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+const activate = (socket, power) => act(() => socket.receive('powerActivated', activation(power)));
 const held = () => screen.getByRole('img', { name: 'Drawn card for Player 1, face up' });
 
-async function offeredBoard() {
-  const socket = new FakeSocket();
-  render(<StrictMode><App socket={socket} /></StrictMode>);
-  const user = userEvent.setup();
-  await user.type(screen.getByRole('textbox'), 'Player');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => {
-    activatePowerClient(socket);
-    socket.receive('powerAvailable', { power: 'selfPeek' });
-  });
-  expect(await screen.findByRole('button', { name: 'Use', exact: true })).toBeEnabled();
-  return { socket, user };
-}
-
 it('offers a drawn power before resolution, activates from the card, and immediately submits a target', async () => {
-  const { socket, user } = await offeredBoard();
+  const { socket, user } = await board();
   expect(screen.getByRole('group', { name: 'Self-peek actions' })).toHaveAccessibleDescription(/Peek at one of your own cards/);
+  expect(screen.queryByRole('button', { name: 'Discard drawn card' })).not.toBeInTheDocument();
   expect(own().getByRole('button', { name: 'Replace slot 1 with drawn card' })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: 'Use drawn card power' }));
   expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
-  act(() => {
-    socket.receive('powerResolutionStarted', { playerId: 'p1' });
-    activate(socket);
-  });
+  activate(socket);
   expect(screen.queryByRole('button', { name: 'Confirm selection' })).not.toBeInTheDocument();
   const target = own().getByRole('button', { name: 'Peek at slot 2' });
   expect(screen.getByLabelText('Game advice')).toHaveTextContent('Select one of your cards to reveal.');
@@ -58,7 +41,7 @@ it('offers a drawn power before resolution, activates from the card, and immedia
 });
 
 it.each(['skip', 'replace'])('offers a power while allowing %s before activation', async action => {
-  const { socket, user } = await offeredBoard();
+  const { socket, user } = await board();
   if (action === 'skip') await user.click(screen.getByRole('button', { name: "Don't use" }));
   else await user.click(own().getByRole('button', { name: 'Replace slot 1 with drawn card' }));
   expect(socket.emissions.filter(entry => ['usePower', 'discardDrawnCard'].includes(entry.event))).toEqual([]);
@@ -196,7 +179,7 @@ it.each(['abort', 'deal', 'loss'])('clears power controls and temporary faces on
 it('opponent selection locks immediately without sharing outlines and retries after rejection', async () => {
   const { socket, user } = await board('p1', 'opponentPeek');
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
-  activate(socket);
+  activate(socket, 'opponentPeek');
   expect(own().queryByRole('button')).not.toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: /Peek at slot/ })).toHaveLength(12);
   const hand = seat => within(screen.getByRole('listitem', { name: 'Seat ' + seat }));
@@ -220,7 +203,7 @@ it('opponent selection locks immediately without sharing outlines and retries af
 it('targeted opponent sees only a highlighted back, without a message or power controls', async () => {
   const { socket } = await board('p2', 'opponentPeek');
   act(() => {
-    socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 10 });
+    socket.receive('powerActivated', activation('opponentPeek'));
     socket.receive('powerPeekResult', { targets: [{ playerId: 'p2', handSlotId: 2, faceUp: false }] });
   });
   const hand = within(screen.getByRole('listitem', { name: 'Seat 2' }));

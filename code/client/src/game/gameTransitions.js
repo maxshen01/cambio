@@ -1,5 +1,6 @@
 // Pure, atomic transitions for the server-confirmed client view.
 import { clearedPowerState } from './powerTransitions.js';
+import { getPowerDefinition } from './powerPolicy.js';
 import { clearedMatchingState, withoutSlotFlips } from './matchTransitions.js';
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {import('../../../shared/protocol.js').CardView} CardView */
@@ -94,14 +95,14 @@ export function beginTurn(state, playerId) {
   };
 }
 
-/** Honor the server's visibility and retain its source with the pending card.
+/** Apply the held card and private offer together so a powered draw never enables direct discard.
  * @param {GameClientState} state
  * @param {CardDrawnNotice} card
  * @returns {GameClientState}
  */
 export function receiveDrawnCard(state, card) {
   if (state.connection !== 'connected' || state.stage !== 'active' || card.playerId !== state.turnPlayerId
-    || state.resolvingPower) return state;
+    || state.resolvingPower || state.powerPrompt) return state;
   if (card.placedHandSlotId !== undefined) {
     const target = { playerId: card.playerId, handSlotId: card.placedHandSlotId };
     return {
@@ -119,9 +120,12 @@ export function receiveDrawnCard(state, card) {
   const drawnCard = card.faceUp
     ? { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (true), cardId: card.cardId }
     : { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (false) };
+  const power = card.source === 'deck' && card.faceUp && card.playerId === state.identity?.playerId
+    ? card.availablePower : null;
   return {
     ...state,
     drawnCard,
+    powerPrompt: power && getPowerDefinition(power) ? { power, stage: 'awaitingChoice' } : null,
     turnPending: false,
     awaitingTurn: false,
     error: null,

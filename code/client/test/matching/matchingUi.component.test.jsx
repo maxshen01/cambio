@@ -30,9 +30,8 @@ async function board(localId = 'p1', source = null, offer = false) {
     socket.receive('discardPileUpdated', { top: { cardId: 4 } });
     socket.receive('turnChanged', { playerId: 'p1' });
     if (source) {
-      socket.receive('cardDrawn', { playerId: 'p1', source, faceUp: true, cardId: offer ? 7 : 6 });
+      socket.receive('cardDrawn', { playerId: 'p1', source, faceUp: true, cardId: offer ? 7 : 6, availablePower: offer ? 'selfPeek' : null });
       if (source === 'discard') socket.receive('discardPileUpdated', { top: { cardId: 3 } });
-      if (offer) socket.receive('powerAvailable', { power: 'selfPeek' });
     }
   });
   await seat(1).findByRole('img', { name: 'Slot 1, face down' });
@@ -75,8 +74,7 @@ it('activated power selection takes priority over matching and replacement', asy
   expect(screen.queryByRole('button', { name: /^Match/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Use', exact: true }));
   act(() => {
-    socket.receive('powerResolutionStarted', { playerId: 'p1' });
-    socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 });
+    socket.receive('powerActivated', { playerId: 'p1', power: 'selfPeek', cardId: 7 });
   });
   expect(screen.queryByRole('button', { name: 'Match', exact: true })).not.toBeInTheDocument();
   expect(seat(2).queryByRole('button')).not.toBeInTheDocument();

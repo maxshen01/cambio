@@ -49,7 +49,7 @@ export const instructions = [
   },
 
   {
-    id: 'finishPeek', when: ({ prompt }) => prompt?.stage === 'awaitingPeekDone'
+    id: 'finishPeek', when: ({ prompt }) => prompt?.stage === 'viewingPeek'
       && getPowerSelectionPolicy(prompt)?.kind === 'peek',
     title: 'Finish your peek', message: ({ prompt }) => prompt?.power === 'twoPeekSwap'
       ? 'Click either revealed card to finish your peek.'

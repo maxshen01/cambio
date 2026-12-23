@@ -25,7 +25,7 @@ This is the target wire contract for the complete game. [Game Rules](Game%20Rule
     INVALID_NAME, INVALID_POWER_ACTION, INVALID_POWER_TARGET, INVALID_TARGET,
     INVALID_TARGET_COUNT, MATCH_NOT_AVAILABLE,
     MATCH_RESOLVING, MUST_SWAP_DISCARD_DRAW, NO_DRAWN_CARD, NOT_IN_ROOM,
-    NOT_YOUR_TURN, POWER_NOT_AVAILABLE, READY_NOT_AVAILABLE,
+    NOT_YOUR_TURN, POWER_CHOICE_REQUIRED, POWER_NOT_AVAILABLE, READY_NOT_AVAILABLE,
     RESOLUTION_NOT_AVAILABLE, ROOM_FULL, SWAP_NOT_ALLOWED
     ```
 
@@ -63,15 +63,17 @@ Hand slot IDs are per player and range from `1` to `8`; [HandSlot semantics](Gam
 { playerId: string, faceUp: bool, cardId?: int }
 ```
 
-`playerId` identifies the drawer, not a display position. There is no `handSlotId`: this card is outside every hand. The same visibility rule applies: a face-up view requires `cardId`, and a facedown view omits it entirely. `cardDrawn` uses recipient-specific views; `powerCardRevealed` sends the same face-up view to everyone.
+`playerId` identifies the drawer, not a display position. There is no `handSlotId`: this card is outside every hand. The same visibility rule applies: a face-up view requires `cardId`, and a facedown view omits it entirely. `cardDrawn` uses recipient-specific views. `powerActivated` publicly identifies the held face and power.
 
-**CardDrawnNotice** — a `DrawnCardView` plus the authoritative draw source, used only by `cardDrawn`:
+**CardDrawnNotice** — a `DrawnCardView` plus the authoritative draw source and recipient-specific power offer, used only by `cardDrawn`:
 
 ```js
-{ playerId: string, source: "deck" | "discard", faceUp: bool, cardId?: int, placedHandSlotId?: HandSlotId }
+{ playerId: string, source: "deck" | "discard", availablePower: Card.power, faceUp: bool, cardId?: int, placedHandSlotId?: HandSlotId }
 ```
 
-`source` is required for every recipient, including facedown deck views. For a discard draw into an empty hand, all players receive `source: "discard"`, `faceUp: true`, `cardId` and `placedHandSlotId: 1`. Display only a facedown card in that slot and clear any temporary reveal there. All other draws omit `placedHandSlotId` and take their source from the pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
+Every notice includes `availablePower`. Only the drawer of a powered deck card receives its power identifier. Everyone else receives `null`, as do all recipients of ordinary deck draws and discard pickups, including automatic placement. Apply the draw and offer together so a powered draw never enables direct discard.
+
+`source` is required for every recipient, including facedown deck views. For a discard draw into an empty hand, all players receive `source: "discard"`, `faceUp: true`, `cardId` and `placedHandSlotId: 1`. Display only a facedown card in that slot and clear any temporary reveal there. All other draws omit `placedHandSlotId` and take their source from the pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from ordinary deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
 
 Without `placedHandSlotId`, the view represents one owned pending card, separate from every hand. [Game Rules](Game%20Rules.md#turns-and-draw-resolution) defines owner-only resolution and privacy; the [UI Rules](designs/UI%20Rules.md#board-and-cards) define shared placement and empty-state presentation. Retain this view throughout power resolution. Clear it on swap, completed discard, reset/empty snapshot, or local connection loss. A pile update after a discard draw must retain it.
 
@@ -149,7 +151,7 @@ This is an object because all event payloads are JSON objects. It contains no ca
   drawnFrom: "deck" | "discard" | null,
   turnPlayerId: string | null,
   turnStep: "awaitingDraw" | "awaitingDrawnCardResolution" | "resolvingPower" | null,
-  powerPrompt: { power: Card.power, stage: "awaitingChoice" | "awaitingTargets" | "awaitingPeekDone" | "awaitingSwap" } | null,
+  powerPrompt: { power: Card.power, stage: "awaitingChoice" | "awaitingTargets" | "viewingPeek" | "awaitingSwap" } | null,
   matchStage: "awaitingGift" | null,
   giftPrompt: { recipientPlayerId: string } | null,
   matchingAllowed: bool,
@@ -167,7 +169,7 @@ This is a **baseline snapshot** for future resynchronization, including setup; `
 
 - Before dealing, hands are empty and `summary.isReady` represents lobby readiness. During memorization, only the recipient's own bottom two faces are visible, and only while their `summary.isReady` is false.
 - During play, hand views are facedown even during a local match flip or power peek. Snapshots replace temporary reveals with this baseline, without replaying peeked faces.
-- `turnStep` reports the underlying turn stage. `powerPrompt` is non-null only for the current power user during `"resolvingPower"`; its power is a non-null value from `Card.power`. Its stage restores use/skip, target selection/skip, peek completion, or swap/skip without replaying temporary faces. Other recipients receive null.
+- `turnStep` reports the underlying turn stage. `powerPrompt` is private to the drawer. The client displays `awaitingChoice` for an unactivated offer while server `pendingPower` remains null. During resolution the prompt follows the server stage. Its stage restores use/skip, target selection/skip, peek completion, or swap/skip without replaying temporary faces. Other recipients receive null.
 - `matchingAllowed` is recipient-specific: it requires a discard top, a live matching phase/deadline, and an unused attempt for that recipient since the most recent discard. It is false while the recipient holds a drawn card, throughout `"resolvingPower"`, after the final deadline, or when that recipient is in the server-only `matchAttemptedBy` collection. It may be true during `"awaitingGift"` only for recipients with an unused attempt; the winning matcher has already consumed theirs. Snapshots restore this eligibility without resetting allowances. `matchStage` is non-null only while a gift blocks turn actions; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
 - `finalMatchGraceActive` is true only before the server's one-second grace deadline. During grace, `turnPlayerId` and `turnStep` are null and phase remains `"finalRound"`; the deadline may expire while a gift settles. The caller's ID may be present while phase is still `"active"` during the unfinished calling turn.
 - The pending `drawnCard` remains present through power resolution. Its face is visible to the drawer, to everyone for a discard draw, and to everyone after valid power activation reveals a held deck card, before target selection. A black queen/king remains publicly face up through peek completion and the later swap/skip choice. `drawnCard` and `drawnFrom` become null on swap, completed discard, or reset; `drawnFrom` otherwise publicly identifies the pending draw source.
@@ -208,10 +210,8 @@ This index links to each event's complete definition; payloads appear only in th
 
 ### Powers
 
-- [`powerResolutionStarted`](#powerresolutionstarted) (Server to All)
-- [`powerAvailable`](#poweravailable) (Server to Player)
 - [`usePower`](#usepower) (Client to Server)
-- [`powerCardRevealed`](#powercardrevealed) (Server to All)
+- [`powerActivated`](#poweractivated) (Server to All)
 - [`choosePowerTargets`](#choosepowertargets) (Client to Server)
 - [`skipPower`](#skippower) (Client to Server)
 - [`powerPeekResult`](#powerpeekresult) (Server to All)
@@ -386,7 +386,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Payload | `{ source: "deck" \| "discard" }` |
 | Preconditions | The sender is seated and holds the current turn during `"active"` or `"finalRound"`. The turn is awaiting its one draw, with no drawn card or other action pending. The chosen source contains a card; the discard source is unavailable while the pile is empty, including on the first turn. |
 | Server effects | Remove exactly one card from the chosen source. For a discard pickup into an empty hand, add it facedown to slot 1 and advance once without discarding or offering a power. Otherwise set the sender's `drawnCard` and `drawnFrom`, reset `drawnCardRevealed` to false, and set `turnStep` to `"awaitingDrawnCardResolution"`. Drawing the discard top sets `discardPile.topMatchStatus` to `"exposed"` for the newly exposed older card, or null for an empty pile. Apply the [deck-refill rule](Game%20Rules.md#setup-and-memorization), including its low-deck retry condition. A rejected request changes no state. |
-| Resulting events | Send recipient-specific `cardDrawn` to all seated players. For a powered deck draw, then send owner-only `powerAvailable` without starting resolution. For a discard draw, send `discardPileUpdated` with the older top or `null`. For automatic placement, then send `turnChanged`. A deck draw sends no pile update; refill has no separate event. |
+| Resulting events | Send recipient-specific `cardDrawn` to all seated players. A powered deck draw includes the private offer in that event without starting resolution or blocking matching. For a discard draw, send `discardPileUpdated` with the older top or `null`. For automatic placement, then send `turnChanged`. A deck draw sends no pile update; refill has no separate event. |
 | Ack | None. |
 | Errors | `NOT_IN_ROOM` for an unseated sender; `INVALID_DRAW_SOURCE` for an unknown source; `DRAW_NOT_AVAILABLE` outside play, after this turn's draw, or while another action is unresolved; `NOT_YOUR_TURN` for a different seated player; `DISCARD_EMPTY` or `DECK_EMPTY` if the chosen source has no card, via `error` (Server to Player). |
 
@@ -396,7 +396,7 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A `drawCard` request succeeds. |
-| Payload | A `CardDrawnNotice` with `playerId` equal to the drawer, required `source: "deck" \| "discard"`, and no `handSlotId`. Source is the same for every recipient. For a deck draw, the drawer receives `faceUp: true` and `cardId`; all other players receive `faceUp: false` without `cardId`. For a discard draw, every player receives `faceUp: true` and `cardId`. |
+| Payload | A `CardDrawnNotice` with `playerId` equal to the drawer, required `source: "deck" \| "discard"`, and no `handSlotId`. Source is the same for every recipient. The required `availablePower` field is non-null only for the drawer of a powered deck card. For a deck draw, the drawer receives `faceUp: true` and `cardId`; all other players receive `faceUp: false` without `cardId`. For a discard draw, every player receives `faceUp: true` and `cardId`. |
 | Preconditions | The server has removed one card from the chosen source and either placed it in the empty hand or stored it as the drawer's pending card. |
 | Server effects | None; `drawCard` already resolved the pickup or created a pending draw. |
 | Resulting events | For automatic placement, clients add the facedown hand card and keep the shared area empty through the pile update and turn change. For pending draws, clients show the card in the shared drawn-card area centered below the deck and discard piles until it is resolved. After a pending discard draw, `discardPileUpdated` follows to show the new top or `null` while retaining the pending card in the shared area; after a deck draw, no pile update follows. |
@@ -410,13 +410,13 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | The turn holder chooses to discard their pending deck-drawn card. |
+| Trigger | The turn holder chooses to discard an ordinary deck draw. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, and `turnStep === "awaitingDrawnCardResolution"`. Their `drawnCard` exists and `drawnFrom === "deck"`. |
-| Server effects | If the drawn card has a power, keep it in the sender's `drawnCard` with `drawnFrom: "deck"`, create `pendingPower: { power, stage: "awaitingChoice" }` using the held card's power, and set `turnStep` to `"resolvingPower"`; do not change the discard pile or `drawnCardRevealed` yet. Otherwise move the card to the discard top, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and the `pendingPower` object, mark the new top `"eligible"`, and complete the turn. A rejected request changes no state. |
-| Resulting events | For a power card, send `powerResolutionStarted` (Server to All), then `powerAvailable` (Server to Player) to the turn holder. Matching is rejected until that power is completed or skipped and the card is discarded. For a non-power card, send `discardPileUpdated` (Server to All), then `turnChanged` or `finalMatchGraceStarted` after the last final turn. |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, and `turnStep === "awaitingDrawnCardResolution"`. Their `drawnCard` has no power and `drawnFrom === "deck"`. |
+| Server effects | Move the card to the discard top, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and the `pendingPower` object, mark the new top `"eligible"`, and complete the turn. A rejected request changes no state. |
+| Resulting events | Send `discardPileUpdated` (Server to All), then `turnChanged` or `finalMatchGraceStarted` after the last final turn. |
 | Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `RESOLUTION_NOT_AVAILABLE` outside the resolution step; `NO_DRAWN_CARD` if no pending card exists; `MUST_SWAP_DISCARD_DRAW` if it came from discard, via `error` (Server to Player). |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `RESOLUTION_NOT_AVAILABLE` outside the resolution step; `NO_DRAWN_CARD` if no pending card exists; `MUST_SWAP_DISCARD_DRAW` if it came from discard. A powered deck draw returns `POWER_CHOICE_REQUIRED` only to the requester and keeps the original offer, replacement options and turn intact. |
 
 ### `swapDrawnCard`
 
@@ -461,32 +461,6 @@ This index links to each event's complete definition; payloads appear only in th
 
 [Card values and powers](Game%20Rules.md#card-values-and-powers) defines effects and peek/swap choices. The tables specify stage validation, recipient visibility, and resolution ordering.
 
-### `powerResolutionStarted`
-
-| Field | Value |
-| --- | --- |
-| Direction | (Server to All) |
-| Trigger | Direct `usePower` starts resolution, or the retained `discardDrawnCard` path starts a powered deck discard. |
-| Payload | `PlayerNotice` identifying the turn holder, without the drawn card's face or power. |
-| Preconditions | The powered deck card remains held and `turnStep === "resolvingPower"`. Stage is `awaitingTargets` after direct activation or `awaitingChoice` after discard-start. |
-| Server effects | None; the triggering action already started resolution. |
-| Resulting events | Clients block matching and ordinary drawn-card actions through resolution. Direct activation next sends `powerCardRevealed`; discard-start next sends owner-only `powerAvailable`. |
-| Ack | None. |
-| Errors | None. |
-
-### `powerAvailable`
-
-| Field | Value |
-| --- | --- |
-| Direction | (Server to Player) |
-| Trigger | A powered deck draw succeeds, or the retained `discardDrawnCard` path starts its power. |
-| Payload | `{ power: Card.power }`; the non-null enum value from the held drawn card. |
-| Preconditions | The turn holder has a private powered deck card, either at `awaitingDrawnCardResolution` with `pendingPower === null`, or at `resolvingPower` / `awaitingChoice` with the matching pending power. |
-| Server effects | None. An offer after draw leaves replacement available and keeps `pendingPower` null. |
-| Resulting events | Send only to the owner, after `cardDrawn` for an immediate offer or after `powerResolutionStarted` for the retained discard-start path. Show Use/Don't use automatically. Other players receive no prompt or private face. A pre-resolution offer is client display state; the reserved `GameStateView` shape does not establish implemented snapshot synchronization. |
-| Ack | None. |
-| Errors | None. |
-
 ### `usePower`
 
 | Field | Value |
@@ -494,9 +468,9 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The owner clicks Use or the held power card before selecting targets. |
 | Payload | `{}` |
-| Preconditions | The sender is seated and holds the turn during live play with a private powered deck draw. Either `turnStep === "awaitingDrawnCardResolution"` with `pendingPower === null`, or `turnStep === "resolvingPower"` with `pendingPower.power` matching the held card and `pendingPower.stage === "awaitingChoice"`. |
+| Preconditions | The sender is seated and holds the turn during live play with a private powered deck draw. The turn is at `awaitingDrawnCardResolution` with `pendingPower === null`. |
 | Server effects | Validate before mutation. Enter `resolvingPower`, create `pendingPower: { power, stage: "awaitingTargets" }` using the held card's power and set `drawnCardRevealed` to true. Retain hands, piles, and turn; activation applies no effect. Rejections change no state. |
-| Resulting events | When activating directly from a draw, send `powerResolutionStarted` to seated players, then `powerCardRevealed`. For an already-started power, send only `powerCardRevealed`. Do not resend `powerAvailable`. Selection becomes available only after the reveal; no effect, discard, or advancement occurs yet. |
+| Resulting events | Send one public `powerActivated` to all seated players. Only the drawer may choose targets or skip. |
 | Ack | None. |
 | Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for an unavailable power, wrong phase or stage, or duplicate activation, via `error` (Server to Player). A duplicate activation sends no second reveal. |
 
@@ -508,21 +482,21 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | After activation, clicking the final required valid target immediately submits the peek or jack swap pair, without confirmation. |
 | Payload | For 7/8 or 9/10: `{ peekTarget: HandSlotRef }`. For jack: `PlayerSwap`. For black queen/king: `{ peekTargets: HandSlotRef[] }` with exactly one/two distinct targets respectively. The client does not name the power or send card faces. |
 | Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower` is non-null, and `pendingPower.stage === "awaitingTargets"`. The held drawn card is already publicly revealed. Every target must identify a current hand slot. A 7/8 target belongs to the sender; a 9/10 target belongs to an opponent. Black queen/king peek targets may belong to any player, including the Cambio caller. A jack's swap targets must belong to different players; neither may belong to the caller during `"finalRound"`. |
-| Server effects | Validate the action and all targets before applying the effect. For a 7–10 or black queen/king peek, keep the held card and `pendingPower.power`, set `pendingPower.stage` to `"awaitingPeekDone"`, and leave `turnStep` as `"resolvingPower"`; no discard or turn advancement occurs until `finishPowerPeek`. For jack, exchange the two cards, then move the held card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, and complete the turn. Matching remains blocked throughout power resolution. A rejected request changes no state, preserves the public power card and target-selection stage, and sends only a requester error. |
-| Resulting events | The earlier activation already sent `powerCardRevealed`; do not send it again. For a 7–10 or black queen/king peek, send recipient-specific `powerPeekResult`; the power user keeps the peeked faces visible until clicking a revealed card. No pile update or turn advancement occurs yet. For jack, send `cardSwapped` with `kind: "power"`, `discardPileUpdated`, and turn advancement or final grace. |
+| Server effects | Validate the action and all targets before applying the effect. For a 7–10 or black queen/king peek, keep the held card and `pendingPower.power`, set `pendingPower.stage` to `"viewingPeek"`, and leave `turnStep` as `"resolvingPower"`; no discard or turn advancement occurs until `finishPowerPeek`. For jack, exchange the two cards, then move the held card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, and complete the turn. Matching remains blocked throughout power resolution. A rejected request changes no state, preserves the public power card and target-selection stage, and sends only a requester error. |
+| Resulting events | The earlier activation already sent `powerActivated`; do not send it again. For a 7–10 or black queen/king peek, send recipient-specific `powerPeekResult`; the power user keeps the peeked faces visible until clicking a revealed card. No pile update or turn advancement occurs yet. For jack, send `cardSwapped` with `kind: "power"`, `discardPileUpdated`, and turn advancement or final grace. |
 | Ack | None. |
 | Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase or stage; `INVALID_POWER_ACTION` for a payload shape that does not fit the pending power; `INVALID_TARGET_COUNT` for the wrong number of peek targets or a repeated black-king target; `INVALID_POWER_TARGET` for a missing slot or one with disallowed ownership; `SWAP_NOT_ALLOWED` for a same-player jack pair or a pair containing the Cambio caller during `"finalRound"`, via `error` (Server to Player). |
 
-### `powerCardRevealed`
+### `powerActivated`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A `usePower` activation succeeds, before any targets are selected. |
-| Payload | The same face-up `DrawnCardView` for every recipient, identifying the held power card without a hand-slot ID. |
+| Payload | `{ playerId, cardId, power }` for every seated player. The identifiers belong to the drawer and held face. The power is the non-null identifier from the held card. No hand slot or peek target is included. |
 | Preconditions | `usePower` set `drawnCardRevealed` to true and `pendingPower.stage` to `"awaitingTargets"`. The card remains publicly revealed throughout target selection and any later peek or swap/skip stage. A rejected `usePower` does not reveal the card. |
 | Server effects | None; `usePower` already authorized the public reveal independently of target validation. |
-| Resulting events | Clients display the card face in the shared drawn-card area below the piles. The power user may now select targets and send `choosePowerTargets`, or skip. No effect event follows until targets are submitted and accepted; the card stays public through any later peek or swap/skip choice. Other players receive no additional power prompt or message. `discardPileUpdated` eventually moves the card face to the discard top and clears the drawn-card display. This event does not represent a match attempt and is not followed by `matchResult`. |
+| Resulting events | Clients reveal the held card, block matching and ordinary actions, and open target selection for the owner in one transition. The power user may now select targets and send `choosePowerTargets`, or skip. No effect event follows until targets are submitted and accepted; the card stays public through any later peek or swap/skip choice. Other players receive no additional power prompt or message. `discardPileUpdated` eventually moves the card face to the discard top and clears the drawn-card display. This event does not represent a match attempt and is not followed by `matchResult`. |
 | Ack | None. |
 | Errors | None. |
 
@@ -533,8 +507,8 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The power user declines the available power before activation or during target selection, or declines the swap after finishing a black queen/king peek with `finishPowerPeek`. |
 | Payload | `{}` |
-| Preconditions | The seated turn holder has a powered deck card during live play, either offered at `awaitingDrawnCardResolution` with `pendingPower === null` and a private held card, or resolving at `awaitingChoice`, `awaitingTargets`, or (queen/king only) `awaitingSwap`. Skipping is unavailable during `awaitingPeekDone`. |
-| Server effects | Validate before mutation. Discard the held card, mark the new top eligible, clear drawn-card fields and set `pendingPower` to null, and complete the turn. Skipping an offer or `awaitingChoice` sends no separate reveal. Later skips retain the earlier reveal until discard. Rejections change no state. |
+| Preconditions | The seated turn holder has a powered deck card during live play, either offered at `awaitingDrawnCardResolution` with `pendingPower === null` and a private held card, or resolving at `awaitingTargets` or (queen/king only) `awaitingSwap`. Skipping is unavailable during `viewingPeek`. |
+| Server effects | Validate before mutation. Discard the held card, mark the new top eligible, clear drawn-card fields and set `pendingPower` to null, and complete the turn. Skipping an offer sends no separate reveal. Later skips retain the earlier reveal until discard. Rejections change no state. |
 | Resulting events | Send `discardPileUpdated`, then `turnChanged` for the next player or `finalMatchGraceStarted` after the last final turn. No separate skipped-power event is sent. |
 | Ack | None. |
 | Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase, missing power, or wrong stage, via `error` (Server to Player). |
@@ -546,9 +520,9 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Server to All), with a separate payload per recipient. |
 | Trigger | A 7–10 or black queen/king `choosePowerTargets` request succeeds. |
 | Payload | `{ targets: CardView[] }` in requested order. Every recipient sees the targeted `playerId` and `handSlotId`. Only the power user receives `faceUp: true` and `cardId`; all other recipients receive `faceUp: false` with `cardId` omitted. |
-| Preconditions | The server has validated the current target slots and set `pendingPower.stage` to `"awaitingPeekDone"`. |
+| Preconditions | The server has validated the current target slots and set `pendingPower.stage` to `"viewingPeek"`. |
 | Server effects | None; `choosePowerTargets` left the held card and turn pending. |
-| Resulting events | `powerCardRevealed` has already shown everyone the held power card. Only the power user's client displays the authorized peeked faces as clickable cards. Keep those faces visible until the user clicks a revealed card (either one for a black king) and sends `finishPowerPeek`; do not automatically end the peek after an animation. Other clients may highlight the target slots but receive no card faces. A new `GameStateView` replaces temporary peeks with facedown baseline cards; its `powerPrompt.stage` still indicates that peek completion is required, but it does not repeat the peeked faces. Matching stays blocked. |
+| Resulting events | `powerActivated` has already shown everyone the held power card. Only the power user's client displays the authorized peeked faces as clickable cards. Keep those faces visible until the user clicks a revealed card (either one for a black king) and sends `finishPowerPeek`; do not automatically end the peek after an animation. Other clients may highlight the target slots but receive no card faces. A new `GameStateView` replaces temporary peeks with facedown baseline cards; its `powerPrompt.stage` still indicates that peek completion is required, but it does not repeat the peeked faces. Matching stays blocked. |
 | Ack | None. |
 | Errors | None. |
 
@@ -559,7 +533,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The power user clicks a revealed card (either one for a black king) after viewing the targets from `powerPeekResult`. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower.power` is `selfPeek`, `opponentPeek`, `onePeekSwap`, or `twoPeekSwap`, and `pendingPower.stage === "awaitingPeekDone"`. The held drawn card remains in the shared area below the piles. |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower.power` is `selfPeek`, `opponentPeek`, `onePeekSwap`, or `twoPeekSwap`, and `pendingPower.stage === "viewingPeek"`. The held drawn card remains in the shared area below the piles. |
 | Server effects | For a 7–10, move the held power card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, then complete the turn. For a black queen/king, change `pendingPower.stage` to `"awaitingSwap"` while keeping the publicly revealed held card in the shared drawn-card area; do not discard or advance the turn. A rejected or duplicate request changes no state. |
 | Resulting events | For a 7–10, send `discardPileUpdated`, then `turnChanged` or `finalMatchGraceStarted` after the last final turn. For a black queen/king, send no separate event: the power user's client closes the peek display when it sends `finishPowerPeek` and offers `choosePowerSwap` or `skipPower`; matching remains blocked. If the server rejects `finishPowerPeek`, the client keeps or restores the clickable peeked cards and instruction after `error`. |
 | Ack | None. |

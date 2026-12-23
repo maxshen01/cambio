@@ -1,7 +1,7 @@
 // Jack resolution validates both positions before exchanging hidden cards.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
+import { drawCard, swapDrawnCard } from '../../src/game/turns/actions.js';
 import { usePower, choosePowerTargets, skipPower, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { drawnPower, rejectsUnchanged as rejects, allCards } from '../helpers/activeGame.js';
 
@@ -10,7 +10,6 @@ const pair = { first: ref('p1'), second: ref('p2') };
 function drawn(suit = 'clubs', id = 'p1') { return drawnPower(11, id, suit); }
 function started() {
   const state = drawn();
-  assert.equal(discardDrawnCard(state, 'p1').kind, 'powerStarted');
   usePower(state, 'p1');
   return state;
 }
@@ -23,7 +22,6 @@ for (const opponents of [false, true]) {
     const second = state.players[1].hand[0];
     const [a, b] = [first.card, second.card];
     const targets = { first: ref(opponents ? 'p1' : 'p4'), second: ref('p2') };
-    assert.equal(discardDrawnCard(state, 'p4').power, 'blindSwap');
     assert.equal(state.players[3].drawnCardRevealed, false);
     usePower(state, 'p4');
     assert.equal(state.turn, 'p4');
@@ -65,15 +63,12 @@ test('Jack rejects invalid shape, slots, ownership and lifecycle without mutatio
   rejects(state, () => swapDrawnCard(state, 'p1', { target: pair.first }), 'RESOLUTION_NOT_AVAILABLE');
   const waiting = drawn();
   rejects(waiting, () => choosePowerTargets(waiting, 'p1', pair), 'POWER_NOT_AVAILABLE');
-  discardDrawnCard(waiting, 'p1');
-  rejects(waiting, () => choosePowerTargets(waiting, 'p1', pair), 'POWER_NOT_AVAILABLE');
 });
 
 for (const activate of [false, true]) {
   test(`Jack Skip ${activate ? 'after' : 'before'} activation preserves hands`, () => {
     const state = drawn();
     const hands = structuredClone(state.players.map(p => p.hand));
-    discardDrawnCard(state, 'p1');
     if (activate) usePower(state, 'p1');
     skipPower(state, 'p1');
     assert.deepEqual(state.players.map(p => p.hand), hands);

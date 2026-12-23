@@ -23,34 +23,34 @@ Manual scenarios below require human validation; non-browser checks do not estab
 
 - **Start:** An active turn awaiting a draw, with a known non-power card on top of the deck.
 - **Actions:** The turn holder draws from the deck, attempts a second draw before resolving the first, then sends `discardDrawnCard`.
-- **Expected:** The drawer alone receives the deck-drawn face; all four receive the pending card in the single shared area. A second draw is rejected privately with `DRAW_NOT_AVAILABLE` and no changes. Discard-pile update precedes exactly one turn advancement; the new top is eligible, pending card/source/reveal state clears, and the shared area empties.
+- **Expected:** All recipients receive `availablePower: null`. The drawer alone receives the deck-drawn face; all four receive the pending card in the single shared area. A second draw is rejected privately with `DRAW_NOT_AVAILABLE` and no changes. Discard-pile update precedes exactly one turn advancement; the new top is eligible, pending card/source/reveal state clears, and the shared area empties.
 - **Contract:** [Turn and draw](Events%20Contract.md#turn--draw-events) and [resolve drawn card](Events%20Contract.md#resolve-drawn-card-events).
 
 ### IT-03 — Public discard draw with an occupied hand
 
 - **Start:** An active turn awaiting a draw with at least one hand card, a known discard top and at least one older discard card.
 - **Actions:** The turn holder draws from discard, tries `discardDrawnCard`, then swaps the drawn card into one of their occupied hand slots.
-- **Expected:** All four receive the public draw before the older-top pile update; the pending shared card survives that update. The exposed older top is ineligible. Direct discard is rejected privately with `MUST_SWAP_DISCARD_DRAW`, leaving the draw pending. A valid drawn swap precedes the displaced-card pile update and turn change. The replacement is facedown, the displaced card becomes eligible, pending display clears, and neither card activates a power.
+- **Expected:** All four receive the public draw with `availablePower: null` even for a powered face before the older-top pile update; the pending shared card survives that update. The exposed older top is ineligible. Direct discard is rejected privately with `MUST_SWAP_DISCARD_DRAW`, leaving the draw pending. A valid drawn swap precedes the displaced-card pile update and turn change. The replacement is facedown, the displaced card becomes eligible, pending display clears, and neither card activates a power.
 - **Contract:** [Turn and draw](Events%20Contract.md#turn--draw-events) and [resolve drawn card](Events%20Contract.md#resolve-drawn-card-events).
 
 ### IT-03a - Discard pickup after a final self-match
 
 - **Actions**: Match the turn holder's last card against the discard, then immediately draw it back from discard.
-- **Expected**: All four clients receive `cardDrawn` with `placedHandSlotId: 1`, `discardPileUpdated` and one `turnChanged`. Slot 1 holds the same card facedown. No swap, new discard, pending card or power occurs. The older top is exposed and attempts remain consumed. The next player can draw.
+- **Expected**: All four clients receive `cardDrawn` with `placedHandSlotId: 1` and `availablePower: null`, `discardPileUpdated` and one `turnChanged`. Slot 1 holds the same card facedown. No swap, new discard, pending card or power occurs. The older top is exposed and attempts remain consumed. The next player can draw.
 - **Variation**: Drawing the sole discard with an empty hand leaves the pile empty and passes play normally.
 
 ### IT-04 — Peek power remains private until closed
 
 - **Start:** The turn holder has drawn a known 7-10 from the deck and has a valid own-hand (7/8) or opponent (9/10) peek target. The current discard top is known.
 - **Actions:** Verify the private offer immediately after drawing, with replacement still available. Click the held card or Use to send `usePower` with `{}`. Inspect all views before selecting a target; repeat activation, try an invalid target through `choosePowerTargets`, then click a legal target. Verify the click immediately sends the target request but reveals no face until the authorized result arrives. Before sending `finishPowerPeek`, another player attempts a match. The power user then sends `finishPowerPeek`.
-- **Expected:** The offer goes only to its user after drawing, with no initial discard change. Resolution is announced publicly on activation. Activation reveals the held power card to everyone and enters `awaitingTargets` without changing hands, discard, or turn. Duplicate activation sends only `POWER_NOT_AVAILABLE`, without another reveal. Invalid targets preserve that public card and allow retry. Valid target submission produces recipient-specific peek results; only the user receives the target face, including when peeking at an opponent's card. The held card stays in the shared area while viewing. A concurrent match is rejected privately with `MATCH_NOT_AVAILABLE`, no flip or penalty. Clicking the revealed card again discards the held card before turn change, clears pending draw/power/display state, and re-enables matching.
+- **Expected:** Only the drawer receives a non-null `availablePower` in `cardDrawn`. No separate offer event follows. Direct discard is never enabled, the pile stays unchanged and other eligible players can still match. A single `powerActivated` reveals the held power card to everyone and enters `awaitingTargets` without changing hands, discard, or turn. Duplicate activation sends only `POWER_NOT_AVAILABLE`, without another reveal. Invalid targets preserve that public card and allow retry. Valid target submission produces recipient-specific peek results; only the user receives the target face, including when peeking at an opponent's card. The held card stays in the shared area while viewing. A concurrent match is rejected privately with `MATCH_NOT_AVAILABLE`, no flip or penalty. Clicking the revealed card again discards the held card before turn change, clears pending draw/power/display state, and re-enables matching.
 - **Contract:** [Power events](Events%20Contract.md#power-events) and [matching events](Events%20Contract.md#matching-events).
 
 ### IT-05 — Peek then swap power completes in stages
 
 - **Start:** The turn holder has drawn a known black queen from the deck. Configure a peek target and two legal swap slots owned by different players.
 - **Actions:** Verify the immediate private offer, activate with `usePower`, click the peek target to submit `choosePowerTargets`, send `finishPowerPeek`, try an invalid same-player swap through the protocol, then click a fresh legal pair. Verify the second card click submits `choosePowerSwap` without confirmation. Repeat with a black king: the first peek target can be deselected; the second distinct target submits, including two targets in one hand.
-- **Expected:** The private power offer precedes activation; resolution announcement then precedes the public held-card reveal; a separate accepted target submission produces recipient-specific peek results. Only the user sees the target face. Clicking the revealed card enters `awaitingSwap` without discarding or advancing; the shared held card stays public. The same-player pair gets a private `SWAP_NOT_ALLOWED`, changes nothing, and leaves the choice available. The legal pair exchanges cards, then sends swap, held-card discard update, and turn change; swapped slots remain facedown without hidden face IDs.
+- **Expected:** The private power offer precedes activation; one public `powerActivated` announces resolution and reveals the held card together; a separate accepted target submission produces recipient-specific peek results. Only the user sees the target face. Clicking the revealed card enters `awaitingSwap` without discarding or advancing; the shared held card stays public. The same-player pair gets a private `SWAP_NOT_ALLOWED`, changes nothing, and leaves the choice available. The legal pair exchanges cards, then sends swap, held-card discard update, and turn change; swapped slots remain facedown without hidden face IDs.
 - **Contract:** [Power events](Events%20Contract.md#power-events) and [resolve drawn card](Events%20Contract.md#resolve-drawn-card-events).
 
 ### IT-06 — Self-match, wrong match, and opponent match
@@ -107,6 +107,8 @@ Manual scenarios below require human validation; non-browser checks do not estab
 - **Contract:** [Connection and lobby](Events%20Contract.md#connection--lobby-events) and [setup and deal](Events%20Contract.md#setup--deal-events).
 
 ### Power activation and skip variants
+
+- For each powered deck draw, verify direct discard is unavailable immediately. Force a `discardDrawnCard` request through the socket. Only the drawer receives `POWER_CHOICE_REQUIRED`. Check that hands, held card, piles, turn and power state remain unchanged and the original choices still work.
 
 - Repeat with Skip before activation and during `awaitingTargets`: both discard and complete once; only the latter has an earlier public reveal. Reject targets before activation and after completion without effects.
 - With a known jack, activate and pause before target submission: all four see the jack, hands and turn remain unchanged, and matching stays blocked. An invalid pair leaves selection available; a valid `choosePowerTargets` pair produces swap, discard update, then turn advancement without another reveal.

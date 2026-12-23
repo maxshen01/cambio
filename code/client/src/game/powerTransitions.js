@@ -13,7 +13,7 @@ export function clearedPowerState() {
  * @returns {GameClientState}
  */
 export function requestPowerAction(state, action) {
-  if (action === 'finishPowerPeek' && state.powerPrompt?.stage === 'awaitingPeekDone'
+  if (action === 'finishPowerPeek' && state.powerPrompt?.stage === 'viewingPeek'
     && getPowerDefinition(state.powerPrompt.power)?.postPeekSwap) {
     return { ...state, powerPrompt: { ...state.powerPrompt, stage: 'awaitingSwap' },
       turnPending: false, pendingPowerAction: action, error: null };
@@ -30,7 +30,7 @@ export function rejectPowerAction(state, error) {
   const restorePeek = state.powerPrompt?.stage === 'awaitingSwap' && state.powerPeekTargets.length > 0
     && (state.pendingPowerAction === 'finishPowerPeek' || error.code === 'POWER_NOT_AVAILABLE');
   return { pendingPowerAction: null,
-    powerPrompt: restorePeek && state.powerPrompt ? { ...state.powerPrompt, stage: 'awaitingPeekDone' } : state.powerPrompt };
+    powerPrompt: restorePeek && state.powerPrompt ? { ...state.powerPrompt, stage: 'viewingPeek' } : state.powerPrompt };
 }
 
 /** A power notice belongs to a live held deck card, never an empty or reset board.
@@ -44,38 +44,26 @@ function hasPendingDeckCard(state) {
     && state.players.some(player => player.playerId === state.turnPlayerId);
 }
 
-/** Public start retains both piles, the held card, and its current visibility.
- * @param {GameClientState} state @param {import('../../../shared/protocol.js').PowerResolutionStarted} notice
+/** Reveal the held card to everyone and enable targeting only for the drawer.
+ * @param {GameClientState} state @param {import('../../../shared/protocol.js').PowerActivated} notice
  * @returns {GameClientState}
  */
-export function startPower(state, notice) {
-  if (!hasPendingDeckCard(state) || state.resolvingPower || notice.playerId !== state.turnPlayerId) return state;
-  return { ...state, ...clearedPowerState(), powerPrompt: state.powerPrompt,
-    resolvingPower: true, turnPending: false, error: null };
-}
-
-/** Only the current drawer receives a supported power choice.
- * @param {GameClientState} state @param {import('../../../shared/protocol.js').PowerAvailable} notice
- * @returns {GameClientState}
- */
-export function offerPower(state, notice) {
-  if (!hasPendingDeckCard(state) || state.powerPrompt
-    || state.turnPlayerId !== state.identity?.playerId
-    || !getPowerDefinition(notice.power)) return state;
-  return { ...state, powerPrompt: { power: notice.power, stage: 'awaitingChoice' }, error: null };
-}
-
-/** Activation confirms target selection once; duplicate reveals cannot release later locks.
- * @param {GameClientState} state @param {import('../../../shared/protocol.js').PowerCardRevealed} card
- * @returns {GameClientState}
- */
-export function revealPowerCard(state, card) {
-  if (!hasPendingDeckCard(state) || !state.resolvingPower || card.playerId !== state.turnPlayerId) return state;
-  const owner = state.turnPlayerId === state.identity?.playerId;
-  if (owner ? state.powerPrompt?.stage !== 'awaitingChoice' : state.drawnCard?.faceUp) return state;
-  return { ...state, drawnCard: { playerId: card.playerId, source: 'deck', faceUp: true, cardId: card.cardId },
-    powerPrompt: owner && state.powerPrompt ? { ...state.powerPrompt, stage: 'awaitingTargets' } : null,
-    turnPending: false, pendingPowerAction: null, error: null };
+export function activatePower(state, notice) {
+  const { playerId, cardId, power } = notice;
+  if (!hasPendingDeckCard(state) || state.resolvingPower || playerId !== state.turnPlayerId
+    || !getPowerDefinition(power)) return state;
+  const owner = playerId === state.identity?.playerId;
+  if (owner && (state.powerPrompt?.stage !== 'awaitingChoice' || state.powerPrompt.power !== power
+    || state.drawnCard?.cardId !== cardId)) return state;
+  return {
+    ...state,
+    resolvingPower: true,
+    drawnCard: { playerId, source: 'deck', faceUp: true, cardId },
+    powerPrompt: owner ? { power, stage: 'awaitingTargets' } : null,
+    turnPending: false,
+    pendingPowerAction: null,
+    error: null,
+  };
 }
 
 /** Copy only authorized temporary faces, separate from baseline hand visibility.
@@ -97,6 +85,6 @@ export function receivePowerPeek(state, notice) {
       ? { playerId, handSlotId, faceUp: /** @type {const} */ (true), cardId: face.cardId }
       : { playerId, handSlotId, faceUp: /** @type {const} */ (false) });
   return { ...state, powerPeekTargets,
-    powerPrompt: owner && state.powerPrompt ? { power: state.powerPrompt.power, stage: 'awaitingPeekDone' } : null,
+    powerPrompt: owner && state.powerPrompt ? { power: state.powerPrompt.power, stage: 'viewingPeek' } : null,
     turnPending: false, pendingPowerAction: null, error: null };
 }

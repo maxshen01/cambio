@@ -5,7 +5,7 @@ import { getPowerDefinition } from '../game/powerPolicy.js';
  * descriptionId: string, canUse: boolean, canSkip: boolean,
  * onUse: () => void, onSkip: () => void }} props */
 export function PowerControls({ prompt, descriptionId, canUse, canSkip, onUse, onSkip }) {
-  if (!prompt || prompt.stage === 'awaitingPeekDone') return null;
+  if (!prompt || prompt.stage === 'viewingPeek') return null;
   const selecting = prompt?.stage === 'awaitingTargets' || prompt?.stage === 'awaitingSwap';
   const definition = getPowerDefinition(prompt?.power);
   const opponent = definition?.initial.ownership === 'opponent';

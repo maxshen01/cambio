@@ -6,7 +6,7 @@
  * @typedef {'connecting' | 'connected' | 'failed' | 'lost'} Connection
  * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST', message: string } | GameError} DisplayError
  * @typedef {'usePower' | 'choosePowerTargets' | 'skipPower' | 'finishPowerPeek' | 'choosePowerSwap'} PowerAction
- * @typedef {{ power: import('../../../shared/powerDefinitions.js').Power, stage: 'awaitingChoice' | 'awaitingTargets' | 'awaitingPeekDone' | 'awaitingSwap' }} PowerPrompt
+ * @typedef {{ power: import('../../../shared/powerDefinitions.js').Power, stage: 'awaitingChoice' | 'awaitingTargets' | 'viewingPeek' | 'awaitingSwap' }} PowerPrompt
  * @typedef {{ action: 'drawCard' | 'discardDrawnCard' | 'swapDrawnCard' | PowerAction | 'attemptMatch' | 'chooseCardToGive', target?: import('../../../shared/protocol.js').HandSlotRef, source?: 'deck' | 'discard', awaitingPenalty?: boolean }} GameplayRequest
  * @typedef {{ id: number, card: import('../../../shared/protocol.js').HandSlotRef & { faceUp: true, cardId: number } }} MatchFlip
  * @typedef {Object} GameClientState
@@ -15,7 +15,7 @@
  * @property {PlayerSummary[]} players
  * @property {'lobby' | 'memorization' | 'active'} stage
  * @property {string | null} turnPlayerId
- * @property {import('../../../shared/protocol.js').CardDrawnNotice | null} drawnCard
+ * @property {import('../../../shared/protocol.js').HeldCardView | null} drawnCard
  * @property {import('../../../shared/protocol.js').DiscardView | null} discardTop
  * @property {boolean} turnPending A gameplay request is awaiting its response or completion.
  * @property {boolean} awaitingExposedTop Automatic pickup completed before its pile update.
@@ -51,9 +51,7 @@
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }
- * | { type: 'powerResolutionStarted', notice: import('../../../shared/protocol.js').PowerResolutionStarted }
- * | { type: 'powerAvailable', notice: import('../../../shared/protocol.js').PowerAvailable }
- * | { type: 'powerCardRevealed', card: import('../../../shared/protocol.js').PowerCardRevealed }
+ * | { type: 'powerActivated', notice: import('../../../shared/protocol.js').PowerActivated }
  * | { type: 'powerPeekResult', notice: import('../../../shared/protocol.js').PowerPeekResult }
  * | { type: 'gameplayRequested', request: GameplayRequest }
  * | { type: 'matchFlipReceived', card: import('../../../shared/protocol.js').CardView }

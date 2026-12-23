@@ -63,7 +63,7 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
     return target && (!target.faceUp || peekArtwork.ready) ? target : card;
   });
   const prompt = ownDrawn ? power?.prompt ?? null : null;
-  const finishing = prompt?.stage === 'awaitingPeekDone' && power?.canFinishPeek && !giving;
+  const finishing = prompt?.stage === 'viewingPeek' && power?.canFinishPeek && !giving;
   useEffect(() => {
     if (finishing && artwork.ready) {
       const first = board.current?.querySelector('button[data-card-action="finishPeek"]:enabled');
@@ -160,7 +160,7 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
         drawerName={drawer?.displayName} canDraw={canDraw} canDrawDiscard={canDrawDiscard} canDiscardDrawn={canDiscardDrawn}
         onDraw={onDraw} onDrawDiscard={onDrawDiscard} onDiscard={onDiscard} />
       {turnPlayerId && <BoardAdvice descriptionId={descriptionId} context={{
-        playerId: identity.playerId, prompt: prompt?.stage === 'awaitingPeekDone' && !finishing ? null : prompt,
+        playerId: identity.playerId, prompt: prompt?.stage === 'viewingPeek' && !finishing ? null : prompt,
         error, warning, feedback: matching?.feedback ?? null,
         gift: giftPrompt ? 'awaitingGift' : matching?.awaitingGiftPenalty ? 'awaitingPenalty' : null,
         recipientName: players.find(player => player.playerId === giftPrompt?.recipientPlayerId)?.displayName ?? 'the matched player',

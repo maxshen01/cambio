@@ -115,23 +115,11 @@ export function useGameSocketEvents(socket, dispatch, session) {
       dispatch({ type: 'cardSwapReceived', notice });
       logClientEvent('cardSwapped', 'received');
     }
-    /** @param {import('../../../shared/protocol.js').PowerResolutionStarted} notice */
-    function onPowerStarted(notice) {
+    /** @param {import('../../../shared/protocol.js').PowerActivated} notice */
+    function onPowerActivated(notice) {
       if (!valid()) return;
-      dispatch({ type: 'powerResolutionStarted', notice });
-      logClientEvent('powerResolutionStarted', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerAvailable} notice */
-    function onPowerAvailable(notice) {
-      if (!valid()) return;
-      dispatch({ type: 'powerAvailable', notice });
-      logClientEvent('powerAvailable', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerCardRevealed} card */
-    function onPowerRevealed(card) {
-      if (!valid()) return;
-      dispatch({ type: 'powerCardRevealed', card });
-      logClientEvent('powerCardRevealed', 'received');
+      dispatch({ type: 'powerActivated', notice });
+      logClientEvent('powerActivated', 'received');
     }
     /** @param {import('../../../shared/protocol.js').PowerPeekResult} notice */
     function onPowerPeek(notice) {
@@ -204,9 +192,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     socket.on('cardDrawn', onDrawn);
     socket.on('discardPileUpdated', onPile);
     socket.on('cardSwapped', onSwapped);
-    socket.on('powerResolutionStarted', onPowerStarted);
-    socket.on('powerAvailable', onPowerAvailable);
-    socket.on('powerCardRevealed', onPowerRevealed);
+    socket.on('powerActivated', onPowerActivated);
     socket.on('powerPeekResult', onPowerPeek);
     socket.on('flipCard', onMatchFlip);
     socket.on('matchResult', onMatchResult);
@@ -242,9 +228,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
       socket.off('cardDrawn', onDrawn);
       socket.off('discardPileUpdated', onPile);
       socket.off('cardSwapped', onSwapped);
-      socket.off('powerResolutionStarted', onPowerStarted);
-      socket.off('powerAvailable', onPowerAvailable);
-      socket.off('powerCardRevealed', onPowerRevealed);
+      socket.off('powerActivated', onPowerActivated);
       socket.off('powerPeekResult', onPowerPeek);
       socket.off('flipCard', onMatchFlip);
       socket.off('matchResult', onMatchResult);

@@ -10,16 +10,6 @@ import { requireTurnPlayer, finishTurn } from './lifecycle.js';
  * @typedef {import('../../../../shared/powerDefinitions.js').PowerDefinition} PowerDefinition
  */
 
-/** Public reveal expected during each pending power stage.
- * @type {Readonly<Record<PowerStage, boolean>>}
- */
-const revealedAtStage = {
-  awaitingChoice: false,
-  awaitingTargets: true,
-  awaitingPeekDone: true,
-  awaitingSwap: true,
-};
-
 /** Validate ownership before power availability, preserving public error precedence.
  * @param {GameState} state @param {string} id
  */
@@ -32,7 +22,7 @@ function requireHeldPower(state, id) {
   return { player, card, power: card.power, definition: powerDefinitions[card.power] };
 }
 
-/** Starting resolution has no pending power context and keeps the card private.
+/** Validate a private offer before activation or skipping.
  * @param {GameState} state @param {string} id
  */
 function requirePowerStart(state, id) {
@@ -54,32 +44,22 @@ function requirePendingPower(state, id, allowedStages) {
   const stage = pending?.stage ?? null;
   const resolvingHeldPower = state.turnStep === 'resolvingPower' && pending?.power === held.card.power;
   const allowedStage = stage !== null && allowedStages.includes(stage);
-  const expectedReveal = stage !== null && revealedAtStage[stage];
-  if (!resolvingHeldPower || !allowedStage || held.player.drawnCardRevealed !== expectedReveal) {
+  if (!resolvingHeldPower || !allowedStage || !held.player.drawnCardRevealed) {
     throw new DomainError('POWER_NOT_AVAILABLE', 'This power action is not available right now.');
   }
   return held;
 }
 
-/** Begin a held power without discarding or advancing.
+/** Commit the offer and return only the public activation fields.
  * @param {GameState} state @param {string} id
- */
-export function startPowerResolution(state, id) {
-  const { power } = requirePowerStart(state, id);
-  state.turnStep = 'resolvingPower';
-  state.pendingPower = { power, stage: 'awaitingChoice' };
-}
-
-/** Activate an offered or already-started power; report whether public resolution starts now.
- * @param {GameState} state @param {string} id
+ * @returns {import('../../../../shared/protocol.js').PowerActivated}
  */
 export function usePower(state, id) {
-  const started = state.turnStep === 'awaitingDrawnCardResolution';
-  const { player, power } = started ? requirePowerStart(state, id) : requirePendingPower(state, id, ['awaitingChoice']);
+  const { player, card, power } = requirePowerStart(state, id);
   state.turnStep = 'resolvingPower';
   state.pendingPower = { power, stage: 'awaitingTargets' };
   player.drawnCardRevealed = true;
-  return started;
+  return { playerId: id, cardId: card.cardId, power };
 }
 
 /** Validate targets, then authorize a private peek or complete an immediate swap.
@@ -96,7 +76,7 @@ export function choosePowerTargets(state, id, payload, random = Math.random) {
     return result;
   }
   const targets = validatePeekTargets(state, id, payload, definition.initial);
-  state.pendingPower = { power, stage: 'awaitingPeekDone' };
+  state.pendingPower = { power, stage: 'viewingPeek' };
   return { kind: /** @type {const} */ ('peek'), targets };
 }
 
@@ -212,7 +192,7 @@ function requirePostPeekSwap(definition) {
  */
 export function skipPower(state, id, random = Math.random) {
   const { player, card, definition } = state.turnStep === 'awaitingDrawnCardResolution'
-    ? requirePowerStart(state, id) : requirePendingPower(state, id, ['awaitingChoice', 'awaitingTargets', 'awaitingSwap']);
+    ? requirePowerStart(state, id) : requirePendingPower(state, id, ['awaitingTargets', 'awaitingSwap']);
   if (state.pendingPower?.stage === 'awaitingSwap') requirePostPeekSwap(definition);
   finishTurn(state, player, card, random);
 }
@@ -221,7 +201,7 @@ export function skipPower(state, id, random = Math.random) {
  * @param {GameState} state @param {string} id @param {() => number} [random]
  */
 export function finishPowerPeek(state, id, random = Math.random) {
-  const { player, card, power, definition } = requirePendingPower(state, id, ['awaitingPeekDone']);
+  const { player, card, power, definition } = requirePendingPower(state, id, ['viewingPeek']);
   if (definition.initial.kind !== 'peek') {
     throw new DomainError('POWER_NOT_AVAILABLE', 'This power has no peek to finish.');
   }
