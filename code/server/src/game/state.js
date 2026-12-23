@@ -14,7 +14,7 @@ export function createGameState() {
     pendingPower: null,
     pendingMatch: null,
     matchAttemptedBy: new Set(),
-    phase: 'deal',
+    phase: 'lobby',
     cambioCalledBy: null,
     finalMatchGraceDeadline: null,
     winners: [],

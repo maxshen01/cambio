@@ -6,7 +6,7 @@ This page describes what four players can do today. The [Game Rules](project-man
 
 Players join one room with unique, normalized display names. They can ready or unready before the room fills. Four connected, ready players trigger a deal from two shuffled decks including jokers. Each player receives four cards and sees only their own bottom two faces.
 
-Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/selectors.js) currently distinguishes lobby and memorization by hand contents within the same setup phase.
+Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/setup.js) tracks lobby, memorization and active play as separate phases.
 
 ## Ordinary turns and discard handling
 

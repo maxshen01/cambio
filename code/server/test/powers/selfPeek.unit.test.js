@@ -103,7 +103,7 @@ test('unavailable phases, sources, powers, held cards, and stages leave state un
     [finishPowerPeek, () => pendingPower('viewingPeek')],
   ];
   for (const [action, fixture] of actions) {
-    for (const phase of ['deal', 'finalRound', 'roundOver', 'gameAborted']) {
+    for (const phase of ['lobby', 'memorization', 'finalRound', 'roundOver', 'gameAborted']) {
       const state = fixture();
       state.phase = phase;
       rejectsUnchanged(state, () => action(state, 'p1', usePayload), 'POWER_NOT_AVAILABLE');

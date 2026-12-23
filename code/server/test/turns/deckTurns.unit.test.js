@@ -88,7 +88,7 @@ test('invalid draws and resolutions leave the entire state unchanged', () => {
   for (const payload of [undefined, null, {}, { source: 'other' }]) {
     reject(state, () => drawCard(state, 'p1', payload), 'INVALID_DRAW_SOURCE');
   }
-  for (const phase of ['deal', 'finalRound', 'roundOver', 'gameAborted']) {
+  for (const phase of ['lobby', 'memorization', 'finalRound', 'roundOver', 'gameAborted']) {
     state.phase = phase;
     reject(state, () => drawCard(state, 'p1', { source: 'deck' }), 'DRAW_NOT_AVAILABLE');
     reject(state, () => discardDrawnCard(state, 'p1'), 'RESOLUTION_NOT_AVAILABLE');

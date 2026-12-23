@@ -54,8 +54,10 @@ test('discard draw guards reject without changing state', () => {
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DISCARD_EMPTY');
   reject(state, () => drawCard(state, 'outsider', { source: 'discard' }), 'NOT_IN_ROOM');
   reject(state, () => drawCard(state, 'p2', { source: 'discard' }), 'NOT_YOUR_TURN');
-  state.phase = 'deal';
-  reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
+  for (const phase of ['lobby', 'memorization']) {
+    state.phase = phase;
+    reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
+  }
   state.phase = 'active';
   state.pendingMatch = { matcherPlayerId: 'p2', recipientPlayerId: 'p3', stage: 'awaitingGift' };
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'MATCH_RESOLVING');

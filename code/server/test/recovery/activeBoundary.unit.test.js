@@ -27,7 +27,7 @@ for (const phase of ['active', 'finalRound']) {
       const logs = t.mock.method(console, 'error', () => {});
       run(socket, 'drawCard', () => {
         if (afterMutation) {
-          state.phase = 'deal';
+          state.phase = 'lobby';
           state.deck.cards.pop();
           players[0].hand = [];
         }

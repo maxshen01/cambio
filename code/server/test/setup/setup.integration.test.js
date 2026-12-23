@@ -16,7 +16,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
     await confirmReady(client, clients);
     await Promise.all(turns);
     await drain(client);
-    assert.equal(gameState.phase, index === 3 ? 'active' : 'deal');
+    assert.equal(gameState.phase, index === 3 ? 'active' : 'memorization');
     // A duplicate setup confirmation has no broadcast and cannot start play early.
     if (index === 0) {
       const before = structuredClone(gameState);
@@ -148,7 +148,7 @@ test('fourth lobby Ready sends one recipient-private deal after the ready notice
   assert.equal(readyEvents.length, count);
   assert.equal(outsiderUpdates, 0);
   assert.equal(setupEvents, 0);
-  assert.equal(gameState.phase, 'deal');
+  assert.equal(gameState.phase, 'memorization');
   assert.equal(gameState.turn, null);
   assert.equal(gameState.turnStep, null);
   assert.equal(gameState.deck.cards.length, 92);

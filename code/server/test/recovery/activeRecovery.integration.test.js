@@ -164,7 +164,7 @@ for (const fault of [false, true]) {
     }
     assert.equal(logs.mock.callCount(), fault ? 1 : 0);
     assert.ok(survivors.every(client => client.connected));
-    assert.equal(gameState.phase, 'deal');
+    assert.equal(gameState.phase, 'lobby');
     assert.equal(gameState.finalMatchGraceDeadline, null);
   });
 }
