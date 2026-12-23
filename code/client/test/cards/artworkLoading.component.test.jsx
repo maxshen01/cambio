@@ -91,7 +91,8 @@ it('begins preloading the public artwork while the join dialog is displayed', ()
 it('match artwork failure/retry preserves the held card and leaves mandatory gift choices available', async () => {
   const user = userEvent.setup();
   const target = { playerId: 'p2', handSlotId: 1 };
-  const matching = { canMatch: true, canGive: false, pending: null, request: null, flips: [], feedback: null,
+  const matching = { canMatch: true, canGive: false, giftPrompt: null, awaitingGiftPenalty: false,
+    request: null, flips: [], feedback: null,
     onMatch: vi.fn(), onGive: vi.fn() };
   const boardProps = { ...props(), turnPlayerId: 'p3', canReady: false, canReplace: false,
     cards: cards().map(({ playerId, handSlotId }) => ({ playerId, handSlotId, faceUp: false })),
@@ -101,7 +102,7 @@ it('match artwork failure/retry preserves the held card and leaves mandatory gif
   const held = screen.getByRole('img', { name: 'Drawn card for Player 3, face down' });
   const gift = { ...boardProps, discardTop: { cardId: 12 }, cards: boardProps.cards.filter(card => card.playerId !== 'p2' || card.handSlotId !== 1),
     matching: { ...matching, canMatch: false, canGive: true,
-      pending: { matcherPlayerId: 'p1', recipientPlayerId: 'p2', stage: 'awaitingGift' },
+      giftPrompt: { recipientPlayerId: 'p2' },
       flips: [{ id: 1, card: { ...target, faceUp: true, cardId: 12 } }] } };
   view.rerender(<GameBoard {...gift} />);
   await act(async () => requests.get(CARD_IMAGES[12]).reject(new Error('match face offline')));

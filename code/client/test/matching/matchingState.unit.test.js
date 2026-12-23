@@ -120,11 +120,14 @@ it('a gift moves cards facedown and waits for its own final penalty before clear
   expect(state.cards.find(card => card.playerId === 'p2' && card.handSlotId === 1)).toEqual({ ...to, faceUp: false });
   expect(state.matchFlips).toEqual([]);
   expect(state.pendingMatch.stage).toBe('awaitingPenalty');
+  expect(selectGameClient(state).view).toMatchObject({ giftPrompt: null, awaitingGiftPenalty: true });
+  expect(selectGameClient(state).permissions.canGive).toBe(false);
   expect(state.gameplayRequest.action).toBe('chooseCardToGive');
   state = reduce(state, penalty(ref('p4', 5)));
   expect(state.gameplayRequest.action).toBe('chooseCardToGive');
   state = reduce(state, penalty(ref('p2', 5)));
   expect(state.pendingMatch).toBeNull();
+  expect(selectGameClient(state).view.awaitingGiftPenalty).toBe(false);
   expect(state.gameplayRequest).toBeNull();
   expect(state.matchAttempted).toBe(true);
   expect(selectGameClient(state).permissions.canDraw).toBe(true);

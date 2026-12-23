@@ -94,7 +94,6 @@ it('Use waits for public activation and the first legal target submits immediate
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
   expect(screen.queryByRole('group', { name: 'Self-peek actions' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
   expect(own().getByRole('button', { name: 'Finish peek at slot 2' }))
     .toHaveAccessibleDescription('Click the revealed card again to finish your peek.');
   fireEvent.click(own().getByRole('img', { name: 'Slot 1, face down' }));
@@ -174,7 +173,7 @@ it('shows an opponent only the public held card and facedown target outline', as
   expect(held()).toHaveAttribute('src', CARD_IMAGES[7]);
   expect(slot(2)).toHaveClass('setup-hand__slot--peeked');
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
-  for (const name of ['Use', "Don't use", 'Done']) expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Use|Don't use|Finish peek at slot \d+)$/ })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(powerRequests(socket)).toEqual([]);
 });
@@ -230,7 +229,7 @@ it('targeted opponent sees only a highlighted back, without a message or power c
   expect(image.closest('[data-slot]')).toHaveClass('setup-hand__slot--peeked');
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  for (const name of ['Use', "Don't use", 'Done']) expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^(Use|Don't use|Finish peek at slot \d+)$/ })).not.toBeInTheDocument();
   expect(powerRequests(socket)).toEqual([]);
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 10 } }));
   expect(hand.getByRole('img', { name: 'Slot 2, face down' }).closest('[data-slot]')).not.toHaveClass('setup-hand__slot--peeked');

@@ -55,8 +55,6 @@ function reduceGameClient(state, action) {
       return confirmReadiness(state, action.playerId, action.isReady);
     case 'turnChanged':
       return beginTurn(state, action.playerId);
-    case 'turnActionRequested':
-      return { ...state, turnPending: true, error: null };
     case 'gameplayRequested': {
       const powerAction = ['usePower', 'choosePowerTargets', 'choosePowerSwap', 'skipPower', 'finishPowerPeek'].includes(action.request.action)
         ? /** @type {import('./gameClientState.js').PowerAction} */ (action.request.action) : null;
@@ -86,8 +84,6 @@ function reduceGameClient(state, action) {
       return revealPowerCard(state, action.card);
     case 'powerPeekResult':
       return receivePowerPeek(state, action.notice);
-    case 'powerActionRequested':
-      return requestPowerAction(state, action.action);
     case 'readyRequested':
       return { ...state, readyPending: true, error: null };
     case 'serverErrorReceived': {

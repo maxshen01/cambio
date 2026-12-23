@@ -15,7 +15,7 @@ function hook(localId = 'p1') {
 }
 const commands = socket => socket.emissions.filter(entry => entry.event !== 'joinRoom');
 
-it('sends Done before a post-peek swap in the same burst and guards stale callbacks', () => {
+it('sends peek completion before a post-peek swap in the same burst and guards stale callbacks', () => {
   const { socket, result } = hook();
   const actions = result.current.actions;
   act(() => startPower(socket, 'p1', 'twoPeekSwap'));
@@ -129,7 +129,7 @@ it('rejected activation and target submission restore their own stages and Skip 
   expect(result.current.state).toMatchObject({ drawnCard: null, powerPrompt: null, awaitingTurn: true });
 });
 
-it('keeps peeks until Done, hides during its request, restores on rejection, and erases on completion', () => {
+it('keeps peek faces visible until closed, hides them while closing, restores on rejection, and erases on completion', () => {
   const { socket, result } = hook();
   act(() => { startPower(socket); revealPeek(socket); });
   vi.useFakeTimers();
@@ -141,7 +141,7 @@ it('keeps peeks until Done, hides during its request, restores on rejection, and
   expect(commands(socket).map(entry => entry.event)).toEqual(['finishPowerPeek']);
   expect(result.current.view.powerPeekTargets).toEqual([]);
   expect(result.current.state.drawnCard).toMatchObject({ cardId: 7, source: 'deck' });
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' }));
+  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Try closing the peek again' }));
   expect(result.current.view.powerPeekTargets).toEqual(peek.targets);
   expect(result.current.permissions.canFinishPowerPeek).toBe(true);
   act(() => result.current.actions.finishPowerPeek());

@@ -23,7 +23,7 @@ export function requestPowerAction(state, action) {
 
 /** Release a rejected power request and restore retained peek faces only if peek completion fails.
  * General errors and non-power request cleanup remain owned by the main reducer.
- * @param {GameClientState} state @param {import('../../../shared/protocol.js').LobbyError} error
+ * @param {GameClientState} state @param {import('../../../shared/protocol.js').GameError} error
  * @returns {Pick<GameClientState, 'powerPrompt' | 'pendingPowerAction'>}
  */
 export function rejectPowerAction(state, error) {

@@ -67,7 +67,7 @@ it('selects only a different-player pair, supports first-card deselection, and s
   ]);
   expect(selections()).toHaveLength(2);
   expect(target(1)).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
   act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
   expect(selections()).toHaveLength(0);
   expect(target(1)).toBeEnabled();

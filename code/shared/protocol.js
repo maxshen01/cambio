@@ -37,8 +37,8 @@
  * @typedef {{ from: HandSlotRef, to: HandSlotRef, card: FacedownCardView }} CardGiven
  * @typedef {{ target: HandSlotRef, card: FacedownCardView }} PenaltyCardDrawn
  * @typedef {{ cardCount: 8, maxCards: 8 }} HandLimitWarning
- * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} LobbyErrorCode
- * @typedef {{ code: LobbyErrorCode, message: string }} LobbyError
+ * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} GameErrorCode
+ * @typedef {{ code: GameErrorCode, message: string }} GameError
  * @typedef {Object} ClientEvents
  * @property {(payload: JoinRequest, ack?: (identity: JoinAck) => void) => void} joinRoom
  * @property {(payload: Record<string, never>) => void} ready
@@ -73,6 +73,6 @@
  * @property {(payload: CardGiven) => void} cardGiven
  * @property {(payload: PenaltyCardDrawn) => void} penaltyCardDrawn
  * @property {(payload: HandLimitWarning) => void} handLimitWarning
- * @property {(payload: LobbyError) => void} error
+ * @property {(payload: GameError) => void} error
  */
 export {};

@@ -18,13 +18,15 @@ export function selectGameClient(state) {
     && Boolean(state.powerPrompt);
   const definition = getPowerDefinition(state.powerPrompt?.power);
   const peekSwap = Boolean(definition?.postPeekSwap);
+  const localGift = state.pendingMatch?.matcherPlayerId === state.identity?.playerId ? state.pendingMatch : null;
+  const giftPrompt = localGift?.stage === 'awaitingGift' ? { recipientPlayerId: localGift.recipientPlayerId } : null;
   return {
     view: {
       connected, connectionLost: state.connection === 'lost', localPlayer, joined, allReady,
       connectionStatus: selectConnectionStatus(state, joined),
       powerPeekTargets: state.pendingPowerAction === 'finishPowerPeek' || state.powerPrompt?.stage === 'awaitingSwap' ? [] : state.powerPeekTargets,
-      giftPrompt: state.pendingMatch && state.pendingMatch.matcherPlayerId === state.identity?.playerId && state.pendingMatch.stage === 'awaitingGift'
-        ? { recipientPlayerId: state.pendingMatch.recipientPlayerId } : null,
+      giftPrompt,
+      awaitingGiftPenalty: localGift?.stage === 'awaitingPenalty',
       matchFlips: state.matchFlips,
       matchFeedback: state.matchFeedback,
       handLimitWarning: state.handLimitWarning,
@@ -37,8 +39,8 @@ export function selectGameClient(state) {
       canMatch: connected && joined && state.stage === 'active' && Boolean(state.discardTop) && !state.resolvingPower
         && state.drawnCard?.playerId !== state.identity?.playerId && !state.matchAttempted
         && !state.turnPending && !state.gameplayRequest,
-      canGive: connected && joined && state.stage === 'active' && state.pendingMatch?.stage === 'awaitingGift'
-        && state.pendingMatch.matcherPlayerId === state.identity?.playerId && !state.turnPending && !state.gameplayRequest,
+      canGive: connected && joined && state.stage === 'active' && Boolean(giftPrompt)
+        && !state.turnPending && !state.gameplayRequest,
       canDraw,
       canDrawDiscard: canDraw && state.discardTop !== null,
       canReplace,

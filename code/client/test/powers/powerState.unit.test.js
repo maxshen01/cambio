@@ -43,34 +43,34 @@ function kingViewing(localId = 'p1') {
   ] } });
 }
 
-it('king Done hides both faces, opens swap without locking, and restores only on a stage rejection', () => {
+it('closing a king peek hides both faces, opens swap without locking, and restores only on a stage rejection', () => {
   const viewing = kingViewing();
   expect(viewing.powerPeekTargets).toHaveLength(2);
-  const done = reduce(viewing, gameplayRequested({ action: 'finishPowerPeek' }));
-  expect(done.powerPrompt.stage).toBe('awaitingSwap');
-  expect(selectGameClient(done).view.powerPeekTargets).toEqual([]);
-  expect(done.powerPeekTargets).toBe(viewing.powerPeekTargets);
-  expect(selectGameClient(done).permissions).toMatchObject({ canChoosePowerSwap: true, canFinishPowerPeek: false, canSkipPower: true, canDraw: false });
-  const choosing = reduce(done, gameplayRequested({ action: 'choosePowerSwap' }));
+  const afterPeek = reduce(viewing, gameplayRequested({ action: 'finishPowerPeek' }));
+  expect(afterPeek.powerPrompt.stage).toBe('awaitingSwap');
+  expect(selectGameClient(afterPeek).view.powerPeekTargets).toEqual([]);
+  expect(afterPeek.powerPeekTargets).toBe(viewing.powerPeekTargets);
+  expect(selectGameClient(afterPeek).permissions).toMatchObject({ canChoosePowerSwap: true, canFinishPowerPeek: false, canSkipPower: true, canDraw: false });
+  const choosing = reduce(afterPeek, gameplayRequested({ action: 'choosePowerSwap' }));
   const retry = reduce(choosing, { type: 'serverErrorReceived', error: { code: 'INVALID_POWER_TARGET', message: 'Retry swap' } });
   expect(retry.powerPrompt.stage).toBe('awaitingSwap');
   expect(selectGameClient(retry).view.powerPeekTargets).toEqual([]);
-  const restored = reduce(choosing, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Done rejected' } });
+  const restored = reduce(choosing, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Peek completion rejected' } });
   expect(restored.powerPrompt.stage).toBe('awaitingPeekDone');
   expect(selectGameClient(restored).view.powerPeekTargets).toHaveLength(2);
   const observer = kingViewing('p2');
   expect(observer.powerPeekTargets).toEqual(viewing.powerPeekTargets.map(({ playerId, handSlotId }) => ({ playerId, handSlotId, faceUp: false })));
 });
 
-it.each(['abort', 'disconnect', 'deal', 'turn'])('erases the post-Done private buffer on %s', boundary => {
-  const done = reduce(kingViewing(), gameplayRequested({ action: 'finishPowerPeek' }));
+it.each(['abort', 'disconnect', 'deal', 'turn'])('erases the private buffer after closing the peek on %s', boundary => {
+  const afterPeek = reduce(kingViewing(), gameplayRequested({ action: 'finishPowerPeek' }));
   const actions = {
     abort: { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } },
     disconnect: { type: 'connectionLost' },
     deal: { type: 'dealReceived', cards },
     turn: { type: 'turnChanged', playerId: 'p2' },
   };
-  const reset = reduce(done, actions[boundary]);
+  const reset = reduce(afterPeek, actions[boundary]);
   expect(reset.powerPeekTargets).toEqual([]);
   expect(reset.powerPrompt).toBeNull();
 });
@@ -145,12 +145,12 @@ it('public reveal preserves source and movement; peeks never change baseline han
   expect(selectGameClient(own).permissions).toMatchObject({ canFinishPowerPeek: true, canUsePower: false, canSkipPower: false });
 });
 
-it('Done hides authorized peek faces immediately and rejection restores them without enabling ordinary actions', () => {
+it('closing a peek hides authorized peek faces immediately and rejection restores them without enabling ordinary actions', () => {
   const state = viewing();
   const pending = reduce(state, gameplayRequested({ action: 'finishPowerPeek' }));
   expect(pending.powerPeekTargets).toEqual(peek.targets);
   expect(selectGameClient(pending).view.powerPeekTargets).toEqual([]);
-  const rejected = reduce(pending, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' } });
+  const rejected = reduce(pending, { type: 'serverErrorReceived', error: { code: 'POWER_NOT_AVAILABLE', message: 'Try closing the peek again' } });
   expect(selectGameClient(rejected).view.powerPeekTargets).toEqual(peek.targets);
   expect(selectGameClient(rejected).permissions).toMatchObject({ canFinishPowerPeek: true, canReplace: false, canDiscardDrawn: false });
 });
@@ -180,7 +180,7 @@ it('ignores mismatched notifications and strips face IDs from facedown peek resu
   expect(hidden.powerPeekTargets).toEqual([{ playerId: 'p1', handSlotId: 2, faceUp: false }]);
 });
 
-it('duplicate power/draw events cannot unlock pending Done or reopen a choice', () => {
+it('duplicate power/draw events cannot unlock a pending peek completion or reopen a choice', () => {
   const pending = reduce(viewing(), gameplayRequested({ action: 'finishPowerPeek' }));
   for (const late of [start, available, reveal, result, {
     type: 'drawnCardReceived', card: { playerId: 'p1', source: 'deck', faceUp: false },
@@ -190,7 +190,7 @@ it('duplicate power/draw events cannot unlock pending Done or reopen a choice', 
 });
 
 for (const targetId of ['p2', 'p3', 'p4']) {
-  it('opponent peek accepts ' + targetId + ' and preserves its prompt identity through Done', () => {
+  it('opponent peek accepts ' + targetId + ' and preserves its prompt identity through peek completion', () => {
     let state = reduce(powerClientState(), { ...available, notice: { power: 'opponentPeek' } });
     expect(selectGameClient(state).permissions.canUsePower).toBe(true);
     state = reduce(activate(state), gameplayRequested({ action: 'choosePowerTargets' }));

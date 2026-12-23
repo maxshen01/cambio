@@ -2,9 +2,9 @@
 /**
  * @typedef {import('../../../shared/protocol.js').JoinAck} Identity
  * @typedef {import('../../../shared/protocol.js').PlayerSummary} PlayerSummary
- * @typedef {import('../../../shared/protocol.js').LobbyError} LobbyError
+ * @typedef {import('../../../shared/protocol.js').GameError} GameError
  * @typedef {'connecting' | 'connected' | 'failed' | 'lost'} Connection
- * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST', message: string } | LobbyError} DisplayError
+ * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST', message: string } | GameError} DisplayError
  * @typedef {'usePower' | 'choosePowerTargets' | 'skipPower' | 'finishPowerPeek' | 'choosePowerSwap'} PowerAction
  * @typedef {{ power: 'selfPeek' | 'opponentPeek' | 'blindSwap' | 'onePeekSwap' | 'twoPeekSwap', stage: 'awaitingChoice' | 'awaitingTargets' | 'awaitingPeekDone' | 'awaitingSwap' }} PowerPrompt
  * @typedef {{ action: 'drawCard' | 'discardDrawnCard' | 'swapDrawnCard' | PowerAction | 'attemptMatch' | 'chooseCardToGive', target?: import('../../../shared/protocol.js').HandSlotRef, source?: 'deck' | 'discard', awaitingPenalty?: boolean }} GameplayRequest
@@ -40,7 +40,7 @@
  * @property {number} nameRevision Tracks edits so a late name rejection cannot overwrite newer input feedback.
  * @property {number | null} submittedNameRevision
  * @property {DisplayError | null} error
- * @typedef {{ type: 'connectionEstablished' | 'connectionFailed' | 'connectionLost' | 'connectionRetryStarted' | 'nameEdited' | 'joinRequested' | 'readyRequested' | 'turnActionRequested' }
+ * @typedef {{ type: 'connectionEstablished' | 'connectionFailed' | 'connectionLost' | 'connectionRetryStarted' | 'nameEdited' | 'joinRequested' | 'readyRequested' }
  * | { type: 'joinAcknowledged', identity: Identity }
  * | { type: 'playersReceived', players: PlayerSummary[] }
  * | { type: 'playerDepartureReceived', players: PlayerSummary[] }
@@ -55,7 +55,6 @@
  * | { type: 'powerAvailable', notice: import('../../../shared/protocol.js').PowerAvailable }
  * | { type: 'powerCardRevealed', card: import('../../../shared/protocol.js').PowerCardRevealed }
  * | { type: 'powerPeekResult', notice: import('../../../shared/protocol.js').PowerPeekResult }
- * | { type: 'powerActionRequested', action: PowerAction }
  * | { type: 'gameplayRequested', request: GameplayRequest }
  * | { type: 'matchFlipReceived', card: import('../../../shared/protocol.js').CardView }
  * | { type: 'matchResultReceived', notice: import('../../../shared/protocol.js').Match }
@@ -65,7 +64,7 @@
  * | { type: 'matchRevealExpired', id: number }
  * | { type: 'matchFeedbackExpired', id: number }
  * | { type: 'matchingSessionEnded' }
- * | { type: 'serverErrorReceived', error: LobbyError }} GameClientAction
+ * | { type: 'serverErrorReceived', error: GameError }} GameClientAction
  */
 
 /** @param {boolean} connected @returns {GameClientState} */

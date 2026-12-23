@@ -12,6 +12,7 @@ export default defineConfig({
     },
   },
   test: {
+    pool: 'vmThreads',
     environment: 'jsdom',
     setupFiles: ['./test/helpers/setup.js'],
     include: ['test/**/*.unit.test.js', 'test/**/*.component.test.jsx', 'test/**/*.integration.test.{js,jsx}'],

@@ -7,7 +7,7 @@ import { createGameState } from '../../src/game/state.js';
 
 for (const [rank, skip] of [[7, false], [9, false], [7, 'before']]) {
   const power = rank < 9 ? 'selfPeek' : 'opponentPeek';
-  test(`${rank}: ${skip ? 'Skip ' + skip + ' activation' : 'Use then confirm then Done'} publishes private prompts and ordered completion`, async t => {
+  test(`${rank}: ${skip ? 'Skip ' + skip + ' activation' : 'Use then select a target and close the peek'} publishes private prompts and ordered completion`, async t => {
     const room = await powerRoom(t, rank);
     const { clients, gameState: state, held, records } = room;
     const owner = clients[0];

@@ -15,7 +15,7 @@ import { requireTurnPlayer, finishTurn } from './lifecycle.js';
 const swapPolicy = { differentPlayers: true };
 
 /** All power-specific behavior lives here. A peek with a swap policy offers that swap
- * after Done; a peek without one finishes the turn. Wire payload forms stay explicit.
+ * when the peek closes. Without a swap, closing the peek finishes the turn. Wire payload forms stay explicit.
  * @type {Readonly<Record<Power, PowerDefinition>>}
  */
 const powerDefinitions = {
@@ -218,7 +218,7 @@ function exchangePair({ first, second }) {
   return { kind: /** @type {const} */ ('swap'), first: first.target, second: second.target };
 }
 
-/** Complete a post-peek swap only after Done.
+/** Complete a post-peek swap only after the peek closes.
  * @param {GameState} state @param {string} id @param {unknown} payload @param {() => number} [random]
  */
 export function choosePowerSwap(state, id, payload, random = Math.random) {
@@ -249,7 +249,7 @@ export function skipPower(state, id, random = Math.random) {
   finishTurn(state, player, card, random);
 }
 
-/** Done follows the definition: offer a later swap, or discard and finish.
+/** Closing a peek either opens swap selection or discards the card and ends the turn.
  * @param {GameState} state @param {string} id @param {() => number} [random]
  */
 export function finishPowerPeek(state, id, random = Math.random) {

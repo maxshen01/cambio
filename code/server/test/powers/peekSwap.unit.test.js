@@ -19,7 +19,7 @@ function viewing(rank = 12, id = 'p1') {
   return state;
 }
 for (const rank of [12, 13]) {
-  test(`${rank}: peek, Done, and an independent pair finish exactly once`, () => {
+  test(`${rank}: closing a peek and swapping an independent pair ends the turn exactly once`, () => {
     const state = pending(rank);
     const original = new Set(allCards(state));
     const held = state.players[0].drawnCard;
@@ -30,9 +30,9 @@ for (const rank of [12, 13]) {
     assert.deepEqual(result.targets.map(item => item.target), targets);
     assert.equal(result.targets[0].card, state.players[0].hand[0].card);
     rejects(state, () => skipPower(state, 'p1'), 'POWER_NOT_AVAILABLE');
-    const beforeDone = structuredClone(state);
+    const beforeClose = structuredClone(state);
     finishPowerPeek(state, 'p1');
-    assert.deepEqual(state, { ...beforeDone, pendingPower: { ...beforeDone.pendingPower, stage: 'awaitingSwap' } });
+    assert.deepEqual(state, { ...beforeClose, pendingPower: { ...beforeClose.pendingPower, stage: 'awaitingSwap' } });
     assert.equal(state.players[0].drawnCard, held);
     rejects(state, () => finishPowerPeek(state, 'p1'), 'POWER_NOT_AVAILABLE');
     rejects(state, () => choosePowerSwap(state, 'p1', { first: ref('p2'), second: ref('p2', 2) }), 'SWAP_NOT_ALLOWED');

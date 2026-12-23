@@ -40,7 +40,7 @@ export function reconcileGameplayRequest(before, next, action) {
 
 /** Errors are requester-only, but a delayed error from a different action must not
  * release the current request. The protocol supplies codes rather than request IDs.
- * @param {Request} request @param {import('../../../shared/protocol.js').LobbyErrorCode} code
+ * @param {Request} request @param {import('../../../shared/protocol.js').GameErrorCode} code
  */
 function requestErrorMatches(request, code) {
   if (code === 'NOT_IN_ROOM') return true;

@@ -51,7 +51,8 @@ it('king selects two cards in one hand, then closing either card opens a fresh d
   fireEvent.click(firstCard);
   expect(socket.emissions.filter(e => e.event === 'finishPowerPeek')).toHaveLength(1);
   expect(hand(1).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: "Don't use" })).toBeEnabled();
   expect(container.querySelectorAll('.setup-hand__slot--selected')).toHaveLength(0);
   expect(swap(1)).toHaveFocus();
   await user.click(swap(2)); await user.click(swap(3));

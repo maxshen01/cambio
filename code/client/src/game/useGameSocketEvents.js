@@ -186,7 +186,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
       dispatch({ type: 'handLimitWarningReceived', notice });
       logClientEvent('handLimitWarning', 'received');
     }
-    /** @param {import('../../../shared/protocol.js').LobbyError} error */
+    /** @param {import('../../../shared/protocol.js').GameError} error */
     function onError(error) {
       if (!valid()) return;
       clearActionRequests(guard);

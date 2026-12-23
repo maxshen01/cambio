@@ -29,7 +29,8 @@ export function App({ socket }) {
             error={error} warning={view.handLimitWarning}
             drawnCard={drawnCard} discardTop={discardTop} movement={movement} canDraw={canDraw}
             matching={{ canMatch: permissions.canMatch, canGive: permissions.canGive,
-              pending: state.pendingMatch, request: state.gameplayRequest, flips: view.matchFlips, feedback: view.matchFeedback,
+              giftPrompt: view.giftPrompt, awaitingGiftPenalty: view.awaitingGiftPenalty,
+              request: state.gameplayRequest, flips: view.matchFlips, feedback: view.matchFeedback,
               onMatch: actions.attemptMatch, onGive: actions.chooseCardToGive }}
             power={{ resolving: state.resolvingPower, prompt: state.powerPrompt, peekTargets: view.powerPeekTargets,
               pendingAction: state.pendingPowerAction, canUse: permissions.canUsePower, canChooseTargets: permissions.canChoosePowerTargets || permissions.canChoosePowerSwap,

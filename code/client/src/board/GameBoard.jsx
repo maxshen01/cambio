@@ -19,7 +19,7 @@ import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
  * onChooseTargets: (target: import('../../../shared/protocol.js').HandSlotRef | import('../../../shared/protocol.js').HandSlotRef[] | import('../../../shared/protocol.js').PlayerSwap) => void,
  * onSkip: () => void, onFinishPeek: () => void }} BoardPower */
 /** @typedef {{ canMatch: boolean, canGive: boolean,
- * pending: import('../game/gameClientState.js').GameClientState['pendingMatch'],
+ * giftPrompt: { recipientPlayerId: string } | null, awaitingGiftPenalty: boolean,
  * request: import('../game/gameClientState.js').GameplayRequest | null,
  * flips: import('../game/gameClientState.js').MatchFlip[],
  * feedback: import('../game/gameClientState.js').GameClientState['matchFeedback'],
@@ -49,7 +49,8 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
   const board = useRef(/** @type {HTMLElement | null} */ (null));
   const descriptionId = useId();
   const ownDrawn = drawnCard?.playerId === identity.playerId && turnPlayerId === identity.playerId;
-  const giving = matching?.pending?.matcherPlayerId === identity.playerId;
+  const giftPrompt = matching?.giftPrompt;
+  const giving = Boolean(giftPrompt || matching?.awaitingGiftPenalty);
   const artwork = useCardArtwork([...cards, ...(drawnCard ? [drawnCard] : [])]);
   // A new discard may still be loading while a draw or mandatory gift is in progress.
   const discardArtwork = useCardArtwork(discardTop ? [{ faceUp: true, cardId: discardTop.cardId }] : []);
@@ -161,8 +162,8 @@ export function GameBoard({ players, cards, identity, turnPlayerId, drawnCard, d
       {turnPlayerId && <BoardAdvice descriptionId={descriptionId} context={{
         playerId: identity.playerId, prompt: prompt?.stage === 'awaitingPeekDone' && !finishing ? null : prompt,
         error, warning, feedback: matching?.feedback ?? null,
-        gift: giving ? matching?.pending?.stage ?? null : null,
-        recipientName: players.find(player => player.playerId === matching?.pending?.recipientPlayerId)?.displayName ?? 'the matched player',
+        gift: giftPrompt ? 'awaitingGift' : matching?.awaitingGiftPenalty ? 'awaitingPenalty' : null,
+        recipientName: players.find(player => player.playerId === giftPrompt?.recipientPlayerId)?.displayName ?? 'the matched player',
       }} />}
       {!giving && power && <PowerControls prompt={prompt} descriptionId={descriptionId}
         canUse={power.canUse && artwork.ready}
