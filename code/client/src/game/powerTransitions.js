@@ -8,29 +8,12 @@ export function clearedPowerState() {
     powerPeekTargets: /** @type {import('../../../shared/protocol.js').CardView[]} */ ([]), pendingPowerAction: null };
 }
 
-/** Closing a peek opens an optional swap locally because the protocol has no success event.
+/** Keep the authoritative power stage until the command completes.
  * @param {GameClientState} state @param {import('./gameClientState.js').PowerAction} action
  * @returns {GameClientState}
  */
 export function requestPowerAction(state, action) {
-  if (action === 'finishPowerPeek' && state.powerPrompt?.stage === 'viewingPeek'
-    && getPowerDefinition(state.powerPrompt.power)?.postPeekSwap) {
-    return { ...state, powerPrompt: { ...state.powerPrompt, stage: 'awaitingSwap' },
-      turnPending: false, pendingPowerAction: action, error: null };
-  }
   return { ...state, turnPending: true, pendingPowerAction: action, error: null };
-}
-
-/** Release a rejected power request and restore retained peek faces only if peek completion fails.
- * General errors and non-power request cleanup remain owned by the main reducer.
- * @param {GameClientState} state @param {import('../../../shared/protocol.js').GameError} error
- * @returns {Pick<GameClientState, 'powerPrompt' | 'pendingPowerAction'>}
- */
-export function rejectPowerAction(state, error) {
-  const restorePeek = state.powerPrompt?.stage === 'awaitingSwap' && state.powerPeekTargets.length > 0
-    && (state.pendingPowerAction === 'finishPowerPeek' || error.code === 'POWER_NOT_AVAILABLE');
-  return { pendingPowerAction: null,
-    powerPrompt: restorePeek && state.powerPrompt ? { ...state.powerPrompt, stage: 'viewingPeek' } : state.powerPrompt };
 }
 
 /** A power notice belongs to a live held deck card, never an empty or reset board.
@@ -60,8 +43,6 @@ export function activatePower(state, notice) {
     resolvingPower: true,
     drawnCard: { playerId, source: 'deck', faceUp: true, cardId },
     powerPrompt: owner ? { power, stage: 'awaitingTargets' } : null,
-    turnPending: false,
-    pendingPowerAction: null,
     error: null,
   };
 }
@@ -86,5 +67,5 @@ export function receivePowerPeek(state, notice) {
       : { playerId, handSlotId, faceUp: /** @type {const} */ (false) });
   return { ...state, powerPeekTargets,
     powerPrompt: owner && state.powerPrompt ? { power: state.powerPrompt.power, stage: 'viewingPeek' } : null,
-    turnPending: false, pendingPowerAction: null, error: null };
+    error: null };
 }

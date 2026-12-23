@@ -17,6 +17,7 @@ async function board() {
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
   act(() => socket.receive('powerActivated', activation('blindSwap')));
+  act(() => socket.accept());
   return { socket, user };
 }
 const hand = seat => within(screen.getByRole('listitem', { name: `Seat ${seat}` }));
@@ -62,12 +63,12 @@ it('selects only a different-player pair, supports first-card deselection, and s
   await user.keyboard(' ');
   fireEvent.click(target(3)); fireEvent.click(target(1));
   expect(socket.emissions.filter(e => e.event === 'choosePowerTargets')).toEqual([
-    { event: 'choosePowerTargets', payload: { first: { playerId: 'p2', handSlotId: 1 }, second: { playerId: 'p3', handSlotId: 1 } }, ack: undefined },
+    { event: 'choosePowerTargets', payload: { first: { playerId: 'p2', handSlotId: 1 }, second: { playerId: 'p3', handSlotId: 1 } }, ack: expect.any(Function) },
   ]);
   expect(selections()).toHaveLength(2);
   expect(target(1)).toBeDisabled();
   expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
   expect(selections()).toHaveLength(0);
   expect(target(1)).toBeEnabled();
   expect(screen.getByRole('img', { name: /Drawn card for Player 1/ })).toBeVisible();

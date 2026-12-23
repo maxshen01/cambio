@@ -28,6 +28,15 @@ export class FakeSocket {
     this.emissions.push({ event, payload, ack });
   }
 
+  // A test chooses the exact point of acknowledgement, independently of broadcasts.
+  accept(next) {
+    this.emissions.at(-1).ack(next ? { ok: true, next } : { ok: true });
+  }
+
+  reject(error) {
+    this.emissions.at(-1).ack({ ok: false, error });
+  }
+
   receive(event, payload) {
     for (const listener of this.listeners.get(event) ?? []) listener(payload);
   }

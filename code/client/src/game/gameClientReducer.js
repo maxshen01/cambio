@@ -4,10 +4,10 @@ import {
   receiveDrawnCard, resolveDiscard, resolveSwap, returnToLobby,
 } from './gameTransitions.js';
 import { clearedPowerState, activatePower, receivePowerPeek,
-  requestPowerAction, rejectPowerAction } from './powerTransitions.js';
+  requestPowerAction } from './powerTransitions.js';
 import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
   receivePenalty, receiveHandLimitWarning, expireMatchReveal } from './matchTransitions.js';
-import { reconcileGameplayRequest } from './gameRequests.js';
+import { initialGameClientState } from './gameClientState.js';
 
 /** Lost sessions cannot be restored by late actions.
  * @param {import('./gameClientState.js').GameClientState} state
@@ -15,14 +15,7 @@ import { reconcileGameplayRequest } from './gameRequests.js';
  * @returns {import('./gameClientState.js').GameClientState}
  */
 export function gameClientReducer(state, action) {
-  return reconcileGameplayRequest(state, reduceGameClient(state, action), action);
-}
-
-/** @param {import('./gameClientState.js').GameClientState} state
- * @param {import('./gameClientState.js').GameClientAction} action
- * @returns {import('./gameClientState.js').GameClientState}
- */
-function reduceGameClient(state, action) {
+  if (action.type === 'sessionReplaced') return initialGameClientState(action.connected);
   if (state.connection === 'lost') return state;
   switch (action.type) {
     case 'connectionEstablished':
@@ -30,6 +23,9 @@ function reduceGameClient(state, action) {
     case 'connectionFailed':
       return { ...state, ...clearedPowerState(), ...clearedMatchingState(), connection: 'failed', joinPending: false, readyPending: false, turnPending: false,
         error: { code: 'CONNECTION_FAILED', message: 'Unable to connect to the server.' } };
+    case 'commandTimedOut':
+      return { ...clearDisconnectedSession(state), error: { code: 'COMMAND_TIMEOUT',
+        message: 'Request timed out. The outcome is unknown. Reload to rejoin.' } };
     case 'connectionLost':
       return clearDisconnectedSession(state);
     case 'connectionRetryStarted':
@@ -46,7 +42,7 @@ function reduceGameClient(state, action) {
       return state.connection === 'connected' ? { ...state, players: action.players } : state;
     case 'playerDepartureReceived':
       if (state.connection !== 'connected') return state;
-      return state.stage === 'active' ? { ...state, players: action.players } : returnToLobby(state, action.players);
+      return state.stage === 'memorization' ? returnToLobby(state, action.players) : { ...state, players: action.players };
     case 'gameAborted':
       return state.connection === 'connected' ? returnToLobby(state, action.notice.lobby.players) : state;
     case 'dealReceived':
@@ -59,7 +55,7 @@ function reduceGameClient(state, action) {
       const powerAction = ['usePower', 'choosePowerTargets', 'choosePowerSwap', 'skipPower', 'finishPowerPeek'].includes(action.request.action)
         ? /** @type {import('./gameClientState.js').PowerAction} */ (action.request.action) : null;
       const next = powerAction ? requestPowerAction(state, powerAction) : { ...state, turnPending: true, error: null };
-      return { ...next, gameplayRequest: next.turnPending ? action.request : null };
+      return { ...next, gameplayRequest: action.request };
     }
     case 'matchFlipReceived': return receiveMatchFlip(state, action.card);
     case 'matchResultReceived': return receiveMatchResult(state, action.notice);
@@ -82,11 +78,18 @@ function reduceGameClient(state, action) {
       return receivePowerPeek(state, action.notice);
     case 'readyRequested':
       return { ...state, readyPending: true, error: null };
-    case 'serverErrorReceived': {
+    case 'commandAcknowledged': {
+      const swap = action.next === 'awaitingSwap' && state.gameplayRequest?.action === 'finishPowerPeek'
+        && state.powerPrompt?.stage === 'viewingPeek';
+      return { ...state, readyPending: false, turnPending: false, gameplayRequest: null, pendingPowerAction: null,
+        powerPrompt: swap && state.powerPrompt ? { ...state.powerPrompt, stage: 'awaitingSwap' } : state.powerPrompt,
+        powerPeekTargets: swap ? [] : state.powerPeekTargets };
+    }
+    case 'commandRejected': {
       if (state.connection !== 'connected') return state;
       const stale = action.error.code === 'INVALID_NAME' && state.joinPending
         && state.submittedNameRevision !== state.nameRevision;
-      return { ...state, ...rejectPowerAction(state, action.error), joinPending: false, readyPending: false, turnPending: false,
+      return { ...state, gameplayRequest: null, pendingPowerAction: null, joinPending: false, readyPending: false, turnPending: false,
         error: stale ? state.error : action.error };
     }
   }

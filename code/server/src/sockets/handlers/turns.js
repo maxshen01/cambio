@@ -10,6 +10,7 @@ import {
 import { toDrawnCardView } from "../../game/views/drawnCardView.js";
 import { toPowerPeekResult } from "../../game/views/powerPeekView.js";
 import { PLAYER_ROOM } from "../rooms.js";
+import { createCommandBoundary, requireEmptyPayload } from "../boundary.js";
 import { logSocket } from "../log.js";
 
 /** Register deck/discard and power actions through the shared error boundary.
@@ -20,8 +21,9 @@ import { logSocket } from "../log.js";
  * @param {() => number} [random]
  */
 export function registerTurns(io, socket, state, run, random = Math.random) {
-    socket.on("drawCard", (payload) =>
-        run(socket, "drawCard", () => {
+    const command = createCommandBoundary(run, socket);
+    socket.on("drawCard", (payload, ack) =>
+        command("drawCard", ack, () => {
             const result = drawCard(state, socket.id, payload, random);
             if (result.kind === "placed") {
                 io.to(PLAYER_ROOM).emit("cardDrawn", {
@@ -36,7 +38,7 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
                 logSocket("info", socket.id, "drawCard", "accepted", {
                     source: "discard", handSlotId: result.slot.handSlotId,
                 });
-                return;
+                return { ok: true };
             }
             const { player } = result;
             for (const recipient of state.players) {
@@ -48,6 +50,7 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
             logSocket("info", socket.id, "drawCard", "accepted", {
                 source: player.drawnFrom === "discard" ? "discard" : "deck",
             });
+            return { ok: true };
         }),
     );
 
@@ -66,22 +69,26 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
             playerId: /** @type {string} */ (state.turn),
         });
     }
-    socket.on("discardDrawnCard", () =>
-        run(socket, "discardDrawnCard", () => {
+    socket.on("discardDrawnCard", (payload, ack) =>
+        command("discardDrawnCard", ack, () => {
+            requireEmptyPayload(payload);
             discardDrawnCard(state, socket.id, random);
             publishResolution();
             logSocket("info", socket.id, "discardDrawnCard", "accepted");
+            return { ok: true };
         }),
     );
-    socket.on("usePower", () =>
-        run(socket, "usePower", () => {
+    socket.on("usePower", (payload, ack) =>
+        command("usePower", ack, () => {
+            requireEmptyPayload(payload);
             const activation = usePower(state, socket.id);
             io.to(PLAYER_ROOM).emit("powerActivated", activation);
             logSocket("info", socket.id, "usePower", "accepted");
+            return { ok: true };
         }),
     );
-    socket.on("choosePowerTargets", (payload) =>
-        run(socket, "choosePowerTargets", () => {
+    socket.on("choosePowerTargets", (payload, ack) =>
+        command("choosePowerTargets", ack, () => {
             const result = choosePowerTargets(
                 state,
                 socket.id,
@@ -106,24 +113,29 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
                 }
             }
             logSocket("info", socket.id, "choosePowerTargets", "accepted");
+            return { ok: true };
         }),
     );
-    socket.on("skipPower", () =>
-        run(socket, "skipPower", () => {
+    socket.on("skipPower", (payload, ack) =>
+        command("skipPower", ack, () => {
+            requireEmptyPayload(payload);
             skipPower(state, socket.id, random);
             publishResolution();
             logSocket("info", socket.id, "skipPower", "accepted");
+            return { ok: true };
         }),
     );
-    socket.on("finishPowerPeek", () =>
-        run(socket, "finishPowerPeek", () => {
+    socket.on("finishPowerPeek", (payload, ack) =>
+        command("finishPowerPeek", ack, () => {
+            requireEmptyPayload(payload);
             const result = finishPowerPeek(state, socket.id, random);
             if (result.completed) publishResolution();
             logSocket("info", socket.id, "finishPowerPeek", "accepted");
+            return /** @type {const} */ ({ ok: true, next: result.completed ? "turnComplete" : "awaitingSwap" });
         }),
     );
-    socket.on("choosePowerSwap", (payload) =>
-        run(socket, "choosePowerSwap", () => {
+    socket.on("choosePowerSwap", (payload, ack) =>
+        command("choosePowerSwap", ack, () => {
             const result = choosePowerSwap(state, socket.id, payload, random);
             io.to(PLAYER_ROOM).emit("cardSwapped", {
                 kind: "power",
@@ -132,10 +144,11 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
             });
             publishResolution();
             logSocket("info", socket.id, "choosePowerSwap", "accepted");
+            return { ok: true };
         }),
     );
-    socket.on("swapDrawnCard", (payload) =>
-        run(socket, "swapDrawnCard", () => {
+    socket.on("swapDrawnCard", (payload, ack) =>
+        command("swapDrawnCard", ack, () => {
             const handSlotId = swapDrawnCard(state, socket.id, payload, random);
             io.to(PLAYER_ROOM).emit("cardSwapped", {
                 kind: "drawn",
@@ -145,6 +158,7 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
             logSocket("info", socket.id, "swapDrawnCard", "accepted", {
                 handSlotId,
             });
+            return { ok: true };
         }),
     );
 }

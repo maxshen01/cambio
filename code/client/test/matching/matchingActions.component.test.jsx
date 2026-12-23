@@ -12,8 +12,8 @@ const matchingEvents = ['flipCard', 'matchResult', 'cardGiven', 'penaltyCardDraw
 const commands = socket => socket.emissions.filter(item => item.event !== 'joinRoom');
 
 function activate(socket, localId = 'p1') {
-  socket.emissions.find(item => item.event === 'joinRoom').ack({ playerId: localId, seatId: Number(localId.slice(1)) });
   socket.receive('playerJoined', { players });
+  socket.emissions.find(item => item.event === 'joinRoom').ack({ ok: true, playerId: localId, seatId: Number(localId.slice(1)) });
   socket.receive('dealComplete', { cards });
   socket.receive('turnChanged', { playerId: 'p1' });
   socket.receive('discardPileUpdated', { top: { cardId: 4 } });
@@ -49,7 +49,7 @@ it('validates occupancy, strips extra fields, and blocks overlapping gameplay be
     actions.attemptMatch(ref('p3'));
     actions.drawFromDeck(); actions.drawFromDiscard(); actions.replaceHandCard(1); actions.usePower();
   });
-  expect(commands(socket)).toEqual([{ event: 'attemptMatch', payload: { target: ref() }, ack: undefined }]);
+  expect(commands(socket)).toEqual([{ event: 'attemptMatch', payload: { target: ref() }, ack: expect.any(Function) }]);
   expect(result.current.permissions).toMatchObject({ canMatch: false, canDraw: false });
   expect(result.current.state.matchFlips).toEqual([]);
 });
@@ -77,7 +77,7 @@ it("rejection restores matching and preserves another player's pending draw", ()
     });
     const held = result.current.state.drawnCard;
     act(() => result.current.actions.attemptMatch(ref()));
-    act(() => socket.receive('error', { code: 'INVALID_MATCH_TARGET', message: 'Retry' }));
+    act(() => socket.reject({ code: 'INVALID_MATCH_TARGET', message: 'Retry' }));
     expect(result.current.state.drawnCard).toBe(held);
     expect(result.current.state.matchAttempted).toBe(false);
     expect(result.current.permissions).toMatchObject({ canMatch: true, canReplace: false });
@@ -93,6 +93,7 @@ it.each(['won', 'sameRankNoEffect', 'ineligible'])('accepted %s stays consumed a
   const actions = result.current.actions;
   act(() => actions.attemptMatch(ref()));
   act(() => match(socket, outcome));
+  act(() => socket.accept());
   act(() => vi.advanceTimersByTime(1000));
   expect(result.current.state.matchFlips).toEqual([]);
   expect(result.current.permissions.canMatch).toBe(false);
@@ -116,17 +117,19 @@ it('another player result, draw, turn, penalty, warning, or unrelated error cann
     socket.receive('turnChanged', { playerId: 'p2' });
     socket.receive('cardDrawn', { playerId: 'p2', source: 'deck', faceUp: false, availablePower: null });
     socket.receive('handLimitWarning', { cardCount: 8, maxCards: 8 });
-    socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Unrelated' });
+    socket.emissions[0].ack({ ok: false, error: { code: 'INVALID_POWER_TARGET', message: 'Unrelated' } });
     actions.attemptMatch(ref('p3'));
   });
   expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
   expect(result.current.state.turnPending).toBe(true);
   expect(commands(socket)).toHaveLength(1);
   act(() => match(socket));
-  expect(result.current.state.gameplayRequest.awaitingPenalty).toBe(true);
+  expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
   act(() => { penalty(socket, ref('p4', 5)); actions.attemptMatch(ref('p3')); });
   expect(commands(socket)).toHaveLength(1);
   act(() => penalty(socket));
+  expect(result.current.state.turnPending).toBe(true);
+  act(() => socket.accept());
   expect(result.current.state.gameplayRequest).toBeNull();
   expect(result.current.state.turnPending).toBe(false);
 });
@@ -142,6 +145,7 @@ it('matching broadcasts cannot unlock a pending deck draw or replacement', () =>
   });
   expect(commands(socket).map(item => item.event)).toEqual(['drawCard']);
   act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null }));
+  act(() => socket.accept());
   act(() => {
     actions.replaceHandCard(1);
     match(socket, 'sameRankNoEffect', 'p4', ref('p3'));
@@ -154,6 +158,7 @@ it('matching broadcasts cannot unlock a pending deck draw or replacement', () =>
   });
   expect(result.current.state.gameplayRequest.action).toBe('swapDrawnCard');
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
+  act(() => socket.accept());
   expect(result.current.state.gameplayRequest).toBeNull();
   expect(result.current.permissions.canMatch).toBe(true);
   act(() => actions.attemptMatch(ref()));
@@ -176,11 +181,12 @@ it('mandatory gifts guard own targets and hold the shared lock through the recip
   const actions = result.current.actions;
   act(() => { actions.attemptMatch(ref()); match(socket, 'won', 'p1', ref(), true); });
   expect(result.current.view.giftPrompt).toEqual({ recipientPlayerId: 'p2' });
+  act(() => socket.accept());
   act(() => { actions.chooseCardToGive(ref('p3')); actions.chooseCardToGive(ref('p1', 8)); });
   expect(commands(socket)).toHaveLength(1);
   act(() => { actions.chooseCardToGive(ref('p1')); actions.chooseCardToGive(ref('p1', 2)); actions.attemptMatch(ref('p3')); });
   expect(commands(socket).map(item => item.event)).toEqual(['attemptMatch', 'chooseCardToGive']);
-  act(() => socket.receive('error', { code: 'INVALID_GIFT_TARGET', message: 'Retry gift' }));
+  act(() => socket.reject({ code: 'INVALID_GIFT_TARGET', message: 'Retry gift' }));
   expect(result.current.permissions.canGive).toBe(true);
   act(() => actions.chooseCardToGive(ref('p1', 2)));
   act(() => socket.receive('cardGiven', { from: ref('p1', 2), to: ref(), card: { ...ref(), faceUp: false, cardId: 88 } }));
@@ -188,6 +194,7 @@ it('mandatory gifts guard own targets and hold the shared lock through the recip
   act(() => { penalty(socket, ref('p4', 5)); actions.drawFromDeck(); actions.chooseCardToGive(ref('p1')); });
   expect(commands(socket)).toHaveLength(3);
   act(() => penalty(socket, ref('p2', 5)));
+  act(() => socket.accept());
   expect(result.current.state.pendingMatch).toBeNull();
   expect(result.current.permissions).toMatchObject({ canDraw: true, canMatch: false, canGive: false });
   expect(result.current.state.cards.every(card => !card.faceUp && !('cardId' in card))).toBe(true);
@@ -203,8 +210,9 @@ it('a wrong result after reveal expiry waits for its penalty and starts fresh fe
   });
   expect(result.current.state.matchFlips).toEqual([]);
   act(() => socket.receive('matchResult', { target: ref(), whoFlipped: 'p1', outcome: 'wrong', giftRequired: false }));
-  expect(result.current.state.gameplayRequest.awaitingPenalty).toBe(true);
+  expect(result.current.state.gameplayRequest.action).toBe('attemptMatch');
   act(() => penalty(socket, ref('p1', 5)));
+  act(() => socket.accept());
   expect(result.current.state.gameplayRequest).toBeNull();
   expect(result.current.state.matchAttempted).toBe(true);
   const first = result.current.state.matchFeedback;
@@ -238,13 +246,17 @@ it.each(['abort', 'deal', 'loss'])('cleans requests, reveals, timers, and late c
   const { socket, result, unmount } = hook();
   const old = result.current.actions;
   const saved = [...socket.listeners.get('flipCard')][0];
-  act(() => { old.attemptMatch(ref()); match(socket, 'won', 'p1', ref(), true); old.chooseCardToGive(ref('p1')); });
-  expect(vi.getTimerCount()).toBe(2);
+  act(() => {
+    old.attemptMatch(ref()); match(socket, 'won', 'p1', ref(), true);
+    socket.accept(); old.chooseCardToGive(ref('p1'));
+  });
+  expect(vi.getTimerCount()).toBe(3);
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
     else if (boundary === 'deal') socket.receive('dealComplete', { cards });
     else socket.disconnect();
     old.chooseCardToGive(ref('p1')); old.attemptMatch(ref('p3'));
+    socket.accept();
   });
   expect(vi.getTimerCount()).toBe(0);
   const before = result.current.state;
@@ -290,12 +302,13 @@ it('unrelated matching results/errors cannot release a power activation or erase
     socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7, availablePower: 'selfPeek' });
     actions.usePower();
     match(socket, 'ineligible', 'p3', ref('p4'));
-    socket.receive('error', { code: 'MATCH_NOT_AVAILABLE', message: 'Unrelated match' });
+    socket.emissions[0].ack({ ok: false, error: { code: 'MATCH_NOT_AVAILABLE', message: 'Unrelated match' } });
     actions.usePower(); actions.attemptMatch(ref());
   });
   expect(commands(socket).map(item => item.event)).toEqual(['usePower']);
   expect(result.current.state).toMatchObject({ pendingPowerAction: 'usePower', turnPending: true });
   act(() => socket.receive('powerActivated', { playerId: 'p1', power: 'selfPeek', cardId: 7 }));
+  act(() => socket.accept());
   expect(result.current.state.gameplayRequest).toBeNull();
   expect(result.current.permissions.canChoosePowerTargets).toBe(true);
 });

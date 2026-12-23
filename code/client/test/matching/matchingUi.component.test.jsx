@@ -23,8 +23,8 @@ async function board(localId = 'p1', source = null, offer = false) {
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Player' } });
   fireEvent.click(screen.getByRole('button', { name: 'Join lobby' }));
   act(() => {
-    socket.emissions[0].ack({ playerId: localId, seatId: Number(localId.slice(1)) });
     socket.receive('playerJoined', { players });
+    socket.emissions[0].ack({ ok: true, playerId: localId, seatId: Number(localId.slice(1)) });
     socket.receive('dealComplete', { cards });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.receive('discardPileUpdated', { top: { cardId: 4 } });
@@ -45,11 +45,11 @@ it('matches occupied hand cards, locks immediately, reveals only on confirmation
   const first = seat(2).getByRole('button', { name: 'Match slot 1' });
   fireEvent.click(first);
   fireEvent.click(seat(3).getByRole('button', { name: 'Match slot 2' }));
-  expect(requests(socket)).toEqual([{ event: 'attemptMatch', payload: { target: ref() }, ack: undefined }]);
+  expect(requests(socket)).toEqual([{ event: 'attemptMatch', payload: { target: ref() }, ack: expect.any(Function) }]);
   expect(first).toBeDisabled();
   expect(first.closest('[data-slot]')).toHaveClass('setup-hand__slot--selected');
   expect(seat(2).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
-  act(() => socket.receive('error', { code: 'INVALID_MATCH_TARGET', message: 'Choose another card.' }));
+  act(() => socket.reject({ code: 'INVALID_MATCH_TARGET', message: 'Choose another card.' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Choose another card.');
   expect(first).toBeEnabled();
   expect(first.closest('[data-slot]')).not.toHaveClass('setup-hand__slot--selected');
@@ -62,7 +62,7 @@ it.each(['deck', 'discard'])('%s draw allows replacement retries without matchin
   expect(requests(socket)).toHaveLength(0);
   fireEvent.click(seat(1).getByRole('button', { name: 'Replace slot 1 with drawn card' }));
   expect(requests(socket)[0]).toMatchObject({ event: 'swapDrawnCard', payload: { target: ref('p1') } });
-  act(() => socket.receive('error', { code: 'INVALID_TARGET', message: 'Retry replacement' }));
+  act(() => socket.reject({ code: 'INVALID_TARGET', message: 'Retry replacement' }));
   const retry = seat(1).getByRole('button', { name: 'Replace slot 2 with drawn card' });
   retry.focus();
   await userEvent.setup().keyboard('{Enter}');
@@ -75,6 +75,7 @@ it('activated power selection takes priority over matching and replacement', asy
   fireEvent.click(screen.getByRole('button', { name: 'Use', exact: true }));
   act(() => {
     socket.receive('powerActivated', { playerId: 'p1', power: 'selfPeek', cardId: 7 });
+    socket.accept();
   });
   expect(screen.queryByRole('button', { name: 'Match', exact: true })).not.toBeInTheDocument();
   expect(seat(2).queryByRole('button')).not.toBeInTheDocument();
@@ -94,7 +95,7 @@ it('mandatory gifts focus owned choices, guard submission, and recover without a
   fireEvent.click(first); fireEvent.click(seat(1).getByRole('button', { name: 'Give slot 2' }));
   expect(requests(socket).map(item => item.event)).toEqual(['chooseCardToGive']);
   expect(first.closest('[data-slot]')).toHaveClass('setup-hand__slot--selected');
-  act(() => socket.receive('error', { code: 'INVALID_GIFT_TARGET', message: 'Choose a different gift.' }));
+  act(() => socket.reject({ code: 'INVALID_GIFT_TARGET', message: 'Choose a different gift.' }));
   expect(screen.getByLabelText('Game advice')).toHaveTextContent('Give a card');
   expect(screen.getByRole('alert')).toHaveTextContent('Choose a different gift.');
   expect(first).toBeEnabled(); expect(first).toHaveFocus();
@@ -168,6 +169,7 @@ it('supports keyboard matching and mandatory gifts, with readable private hand-l
   target.focus(); await user.keyboard(' ');
   expect(requests(socket)[0].event).toBe('attemptMatch');
   act(() => receiveMatch(socket, 'won', 'p1', ref(), true));
+  act(() => socket.accept());
   expect(seat(1).getByRole('button', { name: 'Give slot 1' })).toHaveFocus();
   await user.keyboard('{Enter}');
   expect(requests(socket)[1].event).toBe('chooseCardToGive');

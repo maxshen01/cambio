@@ -21,7 +21,10 @@ async function board(localId = 'p1', power = 'selfPeek') {
 const powerRequests = socket => socket.emissions.filter(entry => ['usePower', 'choosePowerTargets', 'skipPower', 'finishPowerPeek'].includes(entry.event));
 const own = () => within(screen.getByRole('listitem', { name: 'Seat 1' }));
 const slot = id => own().getByRole('img', { name: `Slot ${id}, face down` }).closest('[data-slot]');
-const activate = (socket, power) => act(() => socket.receive('powerActivated', activation(power)));
+const activate = (socket, power) => act(() => {
+  socket.receive('powerActivated', activation(power));
+  socket.accept();
+});
 const held = () => screen.getByRole('img', { name: 'Drawn card for Player 1, face up' });
 
 it('offers a drawn power before resolution, activates from the card, and immediately submits a target', async () => {
@@ -30,7 +33,7 @@ it('offers a drawn power before resolution, activates from the card, and immedia
   expect(screen.queryByRole('button', { name: 'Discard drawn card' })).not.toBeInTheDocument();
   expect(own().getByRole('button', { name: 'Replace slot 1 with drawn card' })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: 'Use drawn card power' }));
-  expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
+  expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: expect.any(Function) }]);
   activate(socket);
   expect(screen.queryByRole('button', { name: 'Confirm selection' })).not.toBeInTheDocument();
   const target = own().getByRole('button', { name: 'Peek at slot 2' });
@@ -49,7 +52,7 @@ it.each(['skip', 'replace'])('offers a power while allowing %s before activation
   const payload = action === 'skip' ? {} : { target: { playerId: 'p1', handSlotId: 1 } };
   expect(socket.emissions.filter(entry => entry.event === event)).toMatchObject([{ event, payload }]);
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeDisabled();
-  act(() => socket.receive('error', { code: action === 'skip' ? 'POWER_NOT_AVAILABLE' : 'INVALID_TARGET', message: 'Retry choice' }));
+  act(() => socket.reject({ code: action === 'skip' ? 'POWER_NOT_AVAILABLE' : 'INVALID_TARGET', message: 'Retry choice' }));
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeEnabled();
   expect(own().getByRole('button', { name: 'Replace slot 1 with drawn card' })).toBeEnabled();
 });
@@ -59,7 +62,7 @@ it('Use waits for public activation and the first legal target submits immediate
   const shared = held();
   expect(shared.closest('.setup-drawn')).toHaveClass('setup-drawn--power');
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
-  expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
+  expect(powerRequests(socket)).toEqual([{ event: 'usePower', payload: {}, ack: expect.any(Function) }]);
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeDisabled();
   expect(screen.queryByRole('button', { name: /Peek at slot/ })).not.toBeInTheDocument();
   activate(socket);
@@ -74,6 +77,7 @@ it('Use waits for public activation and the first legal target submits immediate
   expect(screen.getByRole('button', { name: "Don't use" })).toBeDisabled();
   expect(own().queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   act(() => revealPeek(socket));
+  act(() => socket.accept());
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
   expect(screen.queryByRole('group', { name: 'Self-peek actions' })).not.toBeInTheDocument();
@@ -98,7 +102,7 @@ it('retains the peek without a timer, hides it immediately on card click, and re
   expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
   expect(screen.queryByText('Finish your peek')).not.toBeInTheDocument();
   expect(held()).toBe(shared);
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry peek completion' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry peek completion' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Retry peek completion');
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toBeEnabled();
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
@@ -116,17 +120,17 @@ it('retains the peek without a timer, hides it immediately on card click, and re
 it('restores rejected activation and clears rejected targets without hiding the public power', async () => {
   const { socket, user } = await board();
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry activation' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry activation' }));
   expect(screen.getByRole('button', { name: 'Use', exact: true })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
   activate(socket);
   await user.click(own().getByRole('button', { name: 'Peek at slot 2' }));
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
   expect(slot(2)).not.toHaveClass('setup-hand__slot--selected');
   expect(own().getByRole('button', { name: 'Peek at slot 1' })).toBeEnabled();
   expect(held()).toHaveAttribute('src', CARD_IMAGES[7]);
   await user.click(screen.getByRole('button', { name: "Don't use" }));
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Skip' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry Skip' }));
   expect(screen.getByRole('button', { name: "Don't use" })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: "Don't use" }));
   expect(powerRequests(socket).map(request => request.event)).toEqual(['usePower', 'usePower', 'choosePowerTargets', 'skipPower', 'skipPower']);
@@ -144,6 +148,7 @@ it('provides keyboard Use, automatic target submission, and peek completion', as
   expect(powerRequests(socket)).toHaveLength(2);
   expect(powerRequests(socket)[1].payload.peekTarget.handSlotId).toBe(1);
   act(() => socket.receive('powerPeekResult', { targets: [{ playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 12 }] }));
+  act(() => socket.accept());
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
   await user.keyboard('{Enter}');
   expect(powerRequests(socket).map(request => request.event)).toEqual(['usePower', 'choosePowerTargets', 'finishPowerPeek']);
@@ -191,11 +196,12 @@ it('opponent selection locks immediately without sharing outlines and retries af
   expect(targetSlot(3)).not.toHaveClass('setup-hand__slot--selected');
   expect(targetSlot(4)).not.toHaveClass('setup-hand__slot--selected');
   expect(powerRequests(socket)).toHaveLength(2);
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
   expect(targetSlot(3)).not.toHaveClass('setup-hand__slot--selected');
   await user.click(hand(4).getByRole('button', { name: 'Peek at slot 1' }));
   expect(powerRequests(socket)[2].payload).toEqual({ peekTarget: { playerId: 'p4', handSlotId: 1 } });
   act(() => socket.receive('powerPeekResult', { targets: [{ playerId: 'p4', handSlotId: 1, faceUp: true, cardId: 12 }] }));
+  act(() => socket.accept());
   expect(hand(4).getByRole('img', { name: 'Slot 1, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
 });

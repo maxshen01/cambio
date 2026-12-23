@@ -1,7 +1,7 @@
 // Known physical cards on four real sockets, plus an unseated privacy observer.
 import assert from 'node:assert/strict';
 import { activeHarness } from './room.js';
-import { recordEvents } from './socket.js';
+import { accepted, rejectedCommand, recordEvents } from './socket.js';
 
 export function putMatchCard(state, playerIndex, slotId, rank, suit = 'clubs') {
   const index = state.deck.cards.findIndex(card => card.rank === rank && card.suit === suit);
@@ -37,8 +37,8 @@ export function matchTarget(room, playerIndex, handSlotId = 1) {
 }
 
 export async function sendMatchAction(room, index, event, payload) {
-  const sender = [...room.clients, room.observer][index];
-  sender.emit(event, payload);
+  const sender = room.recipients[index];
+  await accepted(sender, event, payload);
   await room.drain(sender);
 }
 
@@ -49,10 +49,9 @@ export function expectPublic(room, events) {
 export async function expectMatchError(room, index, event, payload, code) {
   room.clear();
   const before = structuredClone(room.gameState);
-  await sendMatchAction(room, index, event, payload);
-  room.records.forEach((record, recipient) => {
-    assert.deepEqual(record.map(item => item.event), recipient === index ? ['error'] : []);
-    if (recipient === index) assert.equal(record[0].payload.code, code);
-  });
+  const sender = room.recipients[index];
+  await rejectedCommand(sender, event, payload, code);
+  await room.drain(sender);
+  room.records.forEach(record => assert.deepEqual(record, []));
   assert.deepEqual(room.gameState, before);
 }

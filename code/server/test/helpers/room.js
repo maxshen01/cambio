@@ -96,7 +96,8 @@ export async function join(client, name, seatedClients = []) {
   } finally {
     client.off('playerJoined', onJoined);
   }
-  assert.deepEqual(order, ['ack', 'joined']);
+  assert.deepEqual(order, ['joined', 'ack']);
+  assert.equal(ack.ok, true);
   for (const payload of payloads) {
     assert.deepEqual(payload, payloads[0]);
   }
@@ -115,14 +116,31 @@ export async function dealtHarness(t, options = {}) {
   }
   for (const client of clients.slice(0, 3)) await confirmReady(client, clients);
   const deals = clients.map(client => nextEvent(client, 'dealComplete'));
-  await confirmReady(clients[3], clients);
+  await confirmReady(clients[3], clients, 'dealComplete');
   await Promise.all(deals);
   return { ...room, clients };
 }
 
 // Subscribes before emitting so fast broadcasts cannot be missed.
-export async function confirmReady(sender, recipients) {
+export async function confirmReady(sender, recipients, following) {
   const events = recipients.map(client => nextEvent(client, 'playerReady'));
-  sender.emit('ready', {});
+  const seen = [];
+  const record = event => {
+    if (event === 'playerReady' || event === following) seen.push(event);
+  };
+  sender.onAny(record);
+  try {
+    const result = await new Promise((resolve, reject) => {
+      sender.timeout(1500).emit('ready', {}, (error, ack) => {
+        if (error) return reject(error);
+        seen.push('ack');
+        resolve(ack);
+      });
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(seen, following ? ['playerReady', following, 'ack'] : ['playerReady', 'ack']);
+  } finally {
+    sender.offAny(record);
+  }
   assert.deepEqual(await Promise.all(events), recipients.map(() => ({ playerId: sender.id })));
 }

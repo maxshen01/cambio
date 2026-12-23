@@ -12,8 +12,8 @@ function activeClient() {
     displayName: `Player ${seatId}`, connected: true, isReady: false }));
   act(() => hook.result.current.actions.joinLobby('Player 1'));
   act(() => {
-    socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
     socket.receive('playerJoined', { players });
+    socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
     socket.receive('dealComplete', { cards: players.map(player => ({ playerId: player.playerId, handSlotId: 1, faceUp: false })) });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null });
@@ -40,6 +40,8 @@ for (const reason of ['PLAYER_DISCONNECTED', 'SERVER_ERROR']) {
       movement: null, turnPending: false, readyPending: false, joinPending: false, awaitingTurn: false, error: null });
     act(() => result.current.actions.toggleReady());
     expect(socket.emissions.at(-1).event).toBe('ready');
+    act(() => socket.emissions[1].ack({ ok: false, error: { code: 'NOT_YOUR_TURN', message: 'Stale' } }));
+    expect(result.current.state.error).toBeNull();
     expect(result.current.state.readyPending).toBe(true);
     for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(1);
     unmount();
@@ -56,7 +58,7 @@ it('late abort and gameplay events cannot restore a locally lost active session'
     socket.receive('playerDisconnected', { players });
     socket.receive('dealComplete', { cards: [{ playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 7 }] });
     socket.receive('turnChanged', { playerId: 'p1' });
-    socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
+    socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
   });
   expect(result.current.state).toBe(lost);
   expect(lost).toMatchObject({ connection: 'lost', identity: null, cards: [], drawnCard: null, movement: null });

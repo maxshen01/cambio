@@ -38,7 +38,7 @@ for (const gift of [false, true]) {
     const survivors = room.clients.filter((_, index) => index !== affected);
     const aborts = survivors.map(client => nextEvent(client, 'gameAborted'));
     const lost = nextEvent(room.clients[affected], 'disconnect');
-    room.clients[gift ? 1 : 0].emit(gift ? 'chooseCardToGive' : 'attemptMatch', matchTarget(room, gift ? 1 : 0));
+    room.clients[gift ? 1 : 0].emit(gift ? 'chooseCardToGive' : 'attemptMatch', matchTarget(room, gift ? 1 : 0), () => assert.fail('Aborted command received an acknowledgement'));
     const notices = await Promise.all(aborts);
     await lost;
     await room.drain();
@@ -78,7 +78,7 @@ for (const kind of ['wrong', 'emptyMatcher', 'gift']) {
     const aborts = room.clients.map(client => nextEvent(client, 'gameAborted'));
     const matcher = kind === 'wrong' ? 0 : 1;
     room.clients[matcher].emit(kind === 'gift' ? 'chooseCardToGive' : 'attemptMatch',
-      matchTarget(room, kind === 'gift' ? 1 : kind === 'wrong' ? 2 : 3));
+      matchTarget(room, kind === 'gift' ? 1 : kind === 'wrong' ? 2 : 3), () => assert.fail('Aborted command received an acknowledgement'));
     for (const notice of await Promise.all(aborts)) {
       assert.equal(notice.reason, 'SERVER_ERROR');
       assert.equal('playerId' in notice, false);
@@ -142,7 +142,7 @@ for (const event of ['attemptMatch', 'chooseCardToGive']) {
     room.clear();
     const logs = t.mock.method(console, 'error', () => {});
     const aborts = room.clients.map(client => nextEvent(client, 'gameAborted'));
-    room.clients[1].emit(event, matchTarget(room, event === 'attemptMatch' ? 3 : 1));
+    room.clients[1].emit(event, matchTarget(room, event === 'attemptMatch' ? 3 : 1), () => assert.fail('Aborted command received an acknowledgement'));
     for (const notice of await Promise.all(aborts)) assert.equal(notice.reason, 'SERVER_ERROR');
     await room.drain();
     room.records.forEach((record, index) => assert.deepEqual(record.map(item => item.event), index === 4 ? [] : ['gameAborted']));

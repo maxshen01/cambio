@@ -11,6 +11,11 @@ import { clearActionRequests } from './sessionControl.js';
 export function useGameSocketEvents(socket, dispatch, session) {
   useEffect(() => {
     const guard = session.current;
+    if (guard.socket && guard.socket !== socket) {
+      guard.lost = false;
+      guard.connecting = false;
+      dispatch({ type: 'sessionReplaced', connected: socket.connected });
+    }
     guard.active = true;
     guard.socket = socket;
     const generation = ++guard.generation;
@@ -59,7 +64,7 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onDeparture(lobby) {
       if (!valid()) return;
       clearMatchTimers();
-      clearActionRequests(guard);
+      if (guard.state.stage === 'memorization') clearActionRequests(guard);
       dispatch({ type: 'playerDepartureReceived', players: lobby.players });
       logClientEvent('playerDisconnected', 'received', { playerCount: lobby.players.length });
     }
@@ -75,14 +80,13 @@ export function useGameSocketEvents(socket, dispatch, session) {
     function onDeal(deal) {
       if (!valid()) return;
       clearMatchTimers();
-      clearActionRequests(guard);
+      if (!guard.state.readyPending) clearActionRequests(guard);
       dispatch({ type: 'dealReceived', cards: deal.cards });
       logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
     }
     /** @param {string} playerId @param {boolean} isReady */
     function onMark(playerId, isReady) {
       if (!valid()) return;
-      if (guard.readyPlayerId === playerId) guard.readyPlayerId = null;
       dispatch({ type: 'readinessReceived', playerId, isReady });
       logClientEvent(isReady ? 'playerReady' : 'playerUnready', 'received');
     }
@@ -93,7 +97,6 @@ export function useGameSocketEvents(socket, dispatch, session) {
     /** @param {import('../../../shared/protocol.js').TurnChanged} notice */
     function onTurn({ playerId }) {
       if (!valid()) return;
-      guard.readyPlayerId = null;
       dispatch({ type: 'turnChanged', playerId });
       logClientEvent('turnChanged', 'received');
     }
@@ -174,13 +177,6 @@ export function useGameSocketEvents(socket, dispatch, session) {
       dispatch({ type: 'handLimitWarningReceived', notice });
       logClientEvent('handLimitWarning', 'received');
     }
-    /** @param {import('../../../shared/protocol.js').GameError} error */
-    function onError(error) {
-      if (!valid()) return;
-      clearActionRequests(guard);
-      dispatch({ type: 'serverErrorReceived', error });
-      logClientEvent('error', 'received', { code: error.code });
-    }
     socket.on('connect', onConnect);
     socket.on('connect_error', onConnectError);
     socket.on('disconnect', onDisconnect);
@@ -201,7 +197,6 @@ export function useGameSocketEvents(socket, dispatch, session) {
     socket.on('handLimitWarning', onHandLimitWarning);
     socket.on('playerReady', onReady);
     socket.on('playerUnready', onUnready);
-    socket.on('error', onError);
     if (socket.connected) onConnect();
     else if (!guard.lost && !guard.connecting) {
       guard.connecting = true;
@@ -215,7 +210,6 @@ export function useGameSocketEvents(socket, dispatch, session) {
         || guard.state.matchFeedback || guard.state.handLimitWarning || guard.state.matchAttempted) {
         dispatch({ type: 'matchingSessionEnded' });
       }
-      guard.socket = null;
       ++guard.generation;
       socket.off('connect', onConnect);
       socket.off('connect_error', onConnectError);
@@ -237,7 +231,6 @@ export function useGameSocketEvents(socket, dispatch, session) {
       socket.off('handLimitWarning', onHandLimitWarning);
       socket.off('playerReady', onReady);
       socket.off('playerUnready', onUnready);
-      socket.off('error', onError);
     };
   }, [socket, dispatch, session]);
 }

@@ -1,6 +1,7 @@
 // Representative IT-06–IT-08 wire ordering, privacy, allowances, and settlement.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { accepted, rejectedCommand } from '../helpers/socket.js';
 import { matchRoom, matchTarget, putMatchCard, resizeMatchHand, sendMatchAction, expectPublic, expectMatchError } from '../helpers/matchRoom.js';
 import { powerRoom } from '../helpers/powerRoom.js';
 import { allCards } from '../helpers/activeGame.js';
@@ -172,7 +173,7 @@ test('matching is allowed during a power offer and blocked throughout activated 
   await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
   await sendMatchAction(room, 0, 'choosePowerTargets', { peekTargets: [matchTarget(room, 0).target, matchTarget(room, 1).target] });
   await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
-  await sendMatchAction(room, 0, 'finishPowerPeek', {});
+  await accepted(room.clients[0], 'finishPowerPeek', {}, 'awaitingSwap');
   await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
 });
 
@@ -216,17 +217,19 @@ test('same-socket match, gift, and duplicate gift requests are processed in orde
     penalty(room, 3, 5),
   ];
   const sender = room.clients[1];
-  sender.emit('attemptMatch', { target: to });
-  sender.emit('chooseCardToGive', { target: from });
-  sender.emit('chooseCardToGive', { target: from });
+  const order = [];
+  const record = event => order.push(event);
+  sender.onAny(record);
+  t.after(() => sender.offAny(record));
+  sender.emit('attemptMatch', { target: to }, result => order.push(result));
+  sender.emit('chooseCardToGive', { target: from }, result => order.push(result));
+  await rejectedCommand(sender, 'chooseCardToGive', { target: from }, 'GIFT_NOT_AVAILABLE');
+  assert.deepEqual(order, [
+    'flipCard', 'matchResult', { ok: true },
+    'cardGiven', 'penaltyCardDrawn', { ok: true },
+  ]);
   await room.drain(sender);
-  room.records.forEach((record, index) => {
-    if (index === 1) {
-      assert.deepEqual(record.slice(0, -1), expected);
-      assert.equal(record.at(-1).event, 'error');
-      assert.equal(record.at(-1).payload.code, 'GIFT_NOT_AVAILABLE');
-    } else assert.deepEqual(record, index === 4 ? [] : expected);
-  });
+  expectPublic(room, expected);
   assert.equal(room.gameState.pendingMatch, null);
 });
 

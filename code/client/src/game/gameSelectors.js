@@ -9,8 +9,9 @@ export function selectGameClient(state) {
   const localPlayer = state.players.find(player => player.playerId === state.identity?.playerId);
   const joined = Boolean(state.identity && localPlayer);
   const allReady = state.players.filter(player => player.isReady).length === 4;
+  const pending = state.joinPending || state.readyPending || state.turnPending || Boolean(state.gameplayRequest);
   const ownTurn = connected && joined && state.stage === 'active' && state.turnPlayerId === state.identity?.playerId
-    && !state.turnPending && !state.gameplayRequest && !state.pendingMatch && !state.awaitingTurn;
+    && !pending && !state.pendingMatch && !state.awaitingTurn;
   const ownPendingCard = ownTurn && state.drawnCard?.playerId === state.identity?.playerId;
   const canReplace = ownPendingCard && !state.resolvingPower;
   const canDraw = ownTurn && !state.drawnCard && !state.resolvingPower;
@@ -32,15 +33,15 @@ export function selectGameClient(state) {
       handLimitWarning: state.handLimitWarning,
     },
     permissions: {
-      canJoin: connected && !state.joinPending && !state.identity,
-      canReady: connected && joined && !state.readyPending && state.stage !== 'active'
+      canJoin: connected && !pending && !state.identity,
+      canReady: connected && joined && !pending && state.stage !== 'active'
         && (state.stage === 'memorization' ? !localPlayer?.isReady : (!localPlayer?.isReady || !allReady)),
       canRetry: state.connection === 'failed',
       canMatch: connected && joined && state.stage === 'active' && Boolean(state.discardTop) && !state.resolvingPower
         && state.drawnCard?.playerId !== state.identity?.playerId && !state.matchAttempted
-        && !state.turnPending && !state.gameplayRequest,
+        && !pending,
       canGive: connected && joined && state.stage === 'active' && Boolean(giftPrompt)
-        && !state.turnPending && !state.gameplayRequest,
+        && !pending,
       canDraw,
       canDrawDiscard: canDraw && state.discardTop !== null,
       canReplace,
@@ -59,7 +60,7 @@ export function selectGameClient(state) {
  * @param {GameClientState} state @param {boolean} joined
  */
 function selectConnectionStatus(state, joined) {
-  if (state.connection === 'lost') return 'Connection lost';
+  if (state.connection === 'lost') return state.error?.code === 'COMMAND_TIMEOUT' ? 'Request timed out' : 'Connection lost';
   if (state.connection === 'failed') return 'Connection failed';
   if (state.connection === 'connecting') return 'Connecting to server\u2026';
   if (!joined && (state.joinPending || state.identity)) return 'Joining lobby\u2026';

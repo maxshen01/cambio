@@ -21,8 +21,8 @@ function deal(local = 'p3', face = 53) {
 function joinHook(socket, result) {
   act(() => result.current.actions.joinLobby('Cara'));
   act(() => {
-    socket.emissions[0].ack({ playerId: 'p3', seatId: 3 });
     socket.receive('playerJoined', { players });
+    socket.emissions[0].ack({ ok: true, playerId: 'p3', seatId: 3 });
   });
 }
 async function board() {
@@ -32,8 +32,8 @@ async function board() {
   await user.type(screen.getByRole('textbox'), 'Cara');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
   act(() => {
-    socket.emissions[0].ack({ playerId: 'p3', seatId: 3 });
     socket.receive('playerJoined', { players });
+    socket.emissions[0].ack({ ok: true, playerId: 'p3', seatId: 3 });
     socket.receive('dealComplete', deal());
   });
   await screen.findByRole('img', { name: 'Deck' });
@@ -49,6 +49,8 @@ it('atomically replaces a deal, resets readiness and pending actions, and owns i
   expect(result.current.state.readyPending).toBe(true);
   const payload = deal();
   act(() => socket.receive('dealComplete', payload));
+  expect(result.current.state.readyPending).toBe(true);
+  act(() => socket.accept());
   expect(result.current).toMatchObject({ state: { stage: 'memorization', readyPending: false, joinPending: false, error: null }, permissions: { canReady: true } });
   expect(result.current.state.players.every(player => !player.isReady)).toBe(true);
   expect(result.current.state.cards).toEqual(payload.cards);
@@ -58,6 +60,7 @@ it('atomically replaces a deal, resets readiness and pending actions, and owns i
   expect(socket.emissions.filter(entry => entry.event === 'ready')).toHaveLength(2);
   expect(result.current.state.readyPending).toBe(true);
   act(() => socket.receive('playerReady', { playerId: 'p3' }));
+  act(() => socket.accept());
   expect(result.current.state.cards.every(card => !card.faceUp && !('cardId' in card))).toBe(true);
   expect(payload.cards.filter(card => card.faceUp)).toHaveLength(2);
   act(() => socket.receive('dealComplete', deal('p3', 1)));
@@ -125,7 +128,7 @@ it('keeps faces pending and after rejection, then hides them only on the local c
   const ready = screen.getByRole('button', { name: 'Ready Up' });
   await user.click(ready);
   await user.click(ready);
-  expect(socket.emissions.at(-1)).toEqual({ event: 'ready', payload: {}, ack: undefined });
+  expect(socket.emissions.at(-1)).toEqual({ event: 'ready', payload: {}, ack: expect.any(Function) });
   expect(socket.emissions).toHaveLength(2);
   expect(ready).toBeDisabled();
   expect(screen.getAllByRole('img', { name: /face up/ })).toHaveLength(2);
@@ -133,7 +136,7 @@ it('keeps faces pending and after rejection, then hides them only on the local c
   expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Ready')).toBeInTheDocument();
   expect(ready).toBeDisabled();
   expect(screen.getAllByRole('img', { name: /face up/ })).toHaveLength(2);
-  act(() => socket.receive('error', { code: 'READY_NOT_AVAILABLE', message: 'Try Ready again.' }));
+  act(() => socket.reject({ code: 'READY_NOT_AVAILABLE', message: 'Try Ready again.' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Try Ready again.');
   expect(ready).toBeEnabled();
   expect(screen.getAllByRole('img', { name: /face up/ })).toHaveLength(2);
@@ -161,6 +164,7 @@ it('clears the board and pending Ready on departure and accepts a replacement de
   act(() => {
     socket.receive('playerJoined', { players });
     socket.receive('dealComplete', deal());
+    socket.accept();
   });
   expect(screen.getAllByRole('img')).toHaveLength(17);
   expect(screen.getByRole('button', { name: 'Ready Up' })).toBeEnabled();
@@ -195,6 +199,7 @@ it('enters active play from turnChanged, removes all face IDs, and blocks setup 
   act(() => socket.receive('dealComplete', deal()));
   act(() => result.current.actions.toggleReady());
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
+  act(() => socket.accept());
   expect(result.current).toMatchObject({ state: { stage: 'active', turnPlayerId: 'p2', readyPending: false }, permissions: { canReady: false } });
   expect(result.current.state.cards).toHaveLength(16);
   expect(result.current.state.cards.every(card => !card.faceUp && !('cardId' in card))).toBe(true);

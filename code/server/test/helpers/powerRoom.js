@@ -1,6 +1,6 @@
 // Controlled power draw and actions on the shared active socket fixture.
 import { activeHarness } from './room.js';
-import { nextEvent, recordEvents } from './socket.js';
+import { accepted, nextEvent, recordEvents } from './socket.js';
 
 export async function powerRoom(t, rank = 7) {
   const room = await activeHarness(t, { random: () => 0 });
@@ -17,16 +17,16 @@ export async function powerRoom(t, rank = 7) {
   const drain = (sender = clients[0]) => room.drain(sender);
   async function draw() {
     const events = clients.map(client => nextEvent(client, 'cardDrawn'));
-    clients[0].emit('drawCard', { source: 'deck' });
+    await accepted(clients[0], 'drawCard', { source: 'deck' });
     await Promise.all(events);
     await drain();
     clear();
   }
   async function activate() {
     const events = clients.map(client => nextEvent(client, 'powerActivated'));
-    clients[0].emit('usePower', {});
+    await accepted(clients[0], 'usePower', {});
     await Promise.all(events);
     await drain();
   }
-  return { ...room, clients, observer, records, clear, drain, draw, activate, held };
+  return { ...room, clients, observer, recipients, records, clear, drain, draw, activate, held };
 }

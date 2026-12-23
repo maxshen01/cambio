@@ -28,7 +28,7 @@ The drawer receives the private power offer with the deck draw in a single `card
 | Jack | Swap two facedown cards belonging to different players. |
 | Black queen or king | Peek at one or two distinct cards respectively, in any hands. Then choose a fresh Jack-style swap or skip it. |
 
-Only the user sees peeked faces. Other players see outlined backs. Clicking a revealed card closes the entire peek without a timer. For a queen or king, the client opens swap selection immediately and retains hidden faces for rejection recovery until resolution or reset. See [power rules](code/server/src/game/turns/powers.js) and [client transitions](code/client/src/game/powerTransitions.js).
+Only the user sees peeked faces. Other players see outlined backs. Clicking a revealed card closes the entire peek without a timer. For a queen or king, swap selection and Skip wait for the server to confirm peek completion. A rejection restores the peek. Success erases the retained faces and starts a fresh selection. See [power rules](code/server/src/game/turns/powers.js) and [client transitions](code/client/src/game/powerTransitions.js).
 
 ## Matching, gifts and penalties
 
@@ -39,6 +39,8 @@ Matching an opponent's card requires giving them one of your hand cards followed
 The board briefly shows the flip and identifies the matcher. [Advice](code/client/src/advice/adviceDefinitions.js) prioritizes mandatory gifts over power instructions and errors over warnings and local match feedback. The board supports keyboard selection, reduced motion and artwork retries.
 
 ## Recovery and connection handling
+
+The [client](code/client/src/game/gameRequests.js) waits for a private acknowledgement for every command, including joining and readiness. The board continues to receive events while controls are locked. After ten seconds without an outcome, the client disconnects and offers reload to rejoin. It never retries automatically. A seated timeout during play triggers the usual departure and abort.
 
 - A departure during memorization cancels the deal. During active play, a seated departure or unexpected handler fault [aborts the game](code/server/src/game/recovery.js). Survivors keep their seats, clear private cards and readiness, and can start again once four seats are filled.
 - Unexpected lobby or setup faults reset the room and disconnect everyone. Ordinary validation errors go only to the requester.
@@ -56,9 +58,9 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | --- | --- |
 | IT-01 — Join through first turn | [Four clients](code/client/test/lobby/lobby.integration.test.jsx), [private deal and readiness](code/server/test/setup/setup.integration.test.js) |
 | IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [final self-match and pickup](code/server/test/matching/matching.integration.test.js) |
-| IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [connected king](code/client/test/powers/peekSwap.integration.test.jsx) |
+| IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [delayed queen and king acknowledgements on four boards](code/client/test/powers/peekSwap.integration.test.jsx) |
 | IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [delayed result across four boards](code/client/test/matching/delayedResult.integration.test.jsx) |
-| IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx) |
+| IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 
 IT-10 and IT-11 require endgame support. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.

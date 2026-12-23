@@ -25,7 +25,7 @@ it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing
     playerId, source: 'discard', faceUp: true, cardId: 5, availablePower: null, placedHandSlotId: 1,
   } });
   expect(state.cards.filter(card => card.playerId === playerId)).toEqual([{ ...target, faceUp: false }]);
-  expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, gameplayRequest: null, turnPending: false });
+  expect(state).toMatchObject({ drawnCard: null, matchFlips: [], awaitingTurn: true, turnPending: playerId === 'p1' });
   expect(selectGameClient(state).permissions).toMatchObject({ canDraw: false, canReplace: false });
   state = reduce(state, { type: 'discardPileReceived', top: { cardId: 18 } });
   expect(state).toMatchObject({ matchAttempted: playerId === 'p1', discardTop: { cardId: 18 }, movement: null });
@@ -53,7 +53,7 @@ it.each(['missing', 'expired', 'different'])('uses the server discard when the r
   const win = result('won', 'p1', target);
   win.notice.discardTop = { cardId: 17 };
   state = reduce(state, win);
-  expect(state).toMatchObject({ discardTop: { cardId: 17 }, matchAttempted: true, gameplayRequest: null });
+  expect(state).toMatchObject({ discardTop: { cardId: 17 }, matchAttempted: true, gameplayRequest: { action: 'attemptMatch' } });
   expect(state.cards.some(c => c.playerId === 'p1' && c.handSlotId === 1)).toBe(false);
   expect(state.matchFeedback.result.outcome).toBe('won');
 });
@@ -128,23 +128,26 @@ it('a gift moves cards facedown and waits for its own final penalty before clear
   state = reduce(state, penalty(ref('p2', 5)));
   expect(state.pendingMatch).toBeNull();
   expect(selectGameClient(state).view.awaitingGiftPenalty).toBe(false);
+  expect(state.gameplayRequest.action).toBe('chooseCardToGive');
+  state = reduce(state, { type: 'commandAcknowledged' });
   expect(state.gameplayRequest).toBeNull();
   expect(state.matchAttempted).toBe(true);
   expect(selectGameClient(state).permissions.canDraw).toBe(true);
 });
 
-it('wrong match locks through its penalty; unrelated results, draws, warnings, and errors do not release it', () => {
+it('wrong match locks through its penalty; only its acknowledgement releases it', () => {
   let state = reduce(active(), request());
   state = reduce(reduce(state, flip(ref('p3'))), result('ineligible', 'p4', ref('p3')));
   state = reduce(state, { type: 'handLimitWarningReceived', notice: { cardCount: 8, maxCards: 8 } });
-  state = reduce(state, { type: 'serverErrorReceived', error: { code: 'INVALID_POWER_TARGET', message: 'Unrelated' } });
   expect(state.gameplayRequest.action).toBe('attemptMatch');
   expect(state.turnPending).toBe(true);
   state = reduce(reduce(state, flip()), result());
-  expect(state.gameplayRequest.awaitingPenalty).toBe(true);
+  expect(state.gameplayRequest.action).toBe('attemptMatch');
   state = reduce(state, penalty(ref('p4', 5)));
   expect(state.turnPending).toBe(true);
   state = reduce(state, penalty());
+  expect(state.turnPending).toBe(true);
+  state = reduce(state, { type: 'commandAcknowledged' });
   expect(state.gameplayRequest).toBeNull();
   expect(state.turnPending).toBe(false);
 });
@@ -152,7 +155,7 @@ it('wrong match locks through its penalty; unrelated results, draws, warnings, a
 it('a rejected attempt releases its request without consuming allowance or revealing a face', () => {
   const before = active();
   const requested = reduce(before, request());
-  const rejected = reduce(requested, { type: 'serverErrorReceived', error: { code: 'INVALID_MATCH_TARGET', message: 'Retry' } });
+  const rejected = reduce(requested, { type: 'commandRejected', error: { code: 'INVALID_MATCH_TARGET', message: 'Retry' } });
   expect(rejected.cards).toBe(before.cards);
   expect(rejected.matchFlips).toEqual([]);
   expect(rejected.matchAttempted).toBe(false);

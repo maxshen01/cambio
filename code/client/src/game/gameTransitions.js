@@ -41,7 +41,6 @@ export function applyDeal(state, cards) {
     drawnCard: null,
     discardTop: null,
     joinPending: false,
-    readyPending: false,
     turnPending: false,
     awaitingTurn: false,
     movement: null,
@@ -64,7 +63,6 @@ export function confirmReadiness(state, playerId, isReady) {
     ...state,
     players: state.players.map(player => player.playerId === playerId
       ? { ...player, isReady } : player),
-    readyPending: isLocalPlayer ? false : state.readyPending,
     cards: hideOpeningFaces
       ? state.cards.map(card => card.playerId === playerId ? hideHandCard(card) : card)
       : state.cards,
@@ -87,8 +85,6 @@ export function beginTurn(state, playerId) {
     turnPlayerId: playerId,
     cards: hideHandCards(state.cards),
     drawnCard: null,
-    readyPending: false,
-    turnPending: false,
     awaitingTurn: false,
     movement: state.movement?.kind === 'draw' ? null : state.movement,
     error: null,
@@ -110,7 +106,6 @@ export function receiveDrawnCard(state, card) {
       cards: [...state.cards, { ...target, faceUp: false }],
       matchFlips: withoutSlotFlips(state, [target]),
       drawnCard: null,
-      turnPending: false,
       awaitingTurn: true,
       awaitingExposedTop: true,
       movement: null,
@@ -126,7 +121,6 @@ export function receiveDrawnCard(state, card) {
     ...state,
     drawnCard,
     powerPrompt: power && getPowerDefinition(power) ? { power, stage: 'awaitingChoice' } : null,
-    turnPending: false,
     awaitingTurn: false,
     error: null,
     movementId: state.movementId + 1,
@@ -174,7 +168,7 @@ export function resolveSwap(state, notice) {
       ...state,
       powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null,
       // Keep the held power and public resolution block until discardPileUpdated.
-      turnPending: true, awaitingTurn: true,
+      awaitingTurn: true,
       cards: state.cards.map(card => targets.some(target => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
         ? hideHandCard(card) : card),
       matchFlips: withoutSlotFlips(state, targets),

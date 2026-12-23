@@ -22,7 +22,7 @@ it('guards retry, join, and ready twice in the same render cycle and clears pend
   act(() => { result.current.actions.joinLobby('Alice'); result.current.actions.joinLobby('Alice'); });
   expect(socket.emissions).toHaveLength(1);
   act(() => {
-    socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
+    socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
     socket.receive('playerJoined', { players: [
       { playerId: 'p1', seatId: 1, displayName: 'Alice', connected: true, isReady: false },
     ] });
@@ -33,7 +33,7 @@ it('guards retry, join, and ready twice in the same render cycle and clears pend
   act(() => socket.disconnect());
   expect(result.current).toMatchObject({ state: { connection: 'lost', identity: null, players: [], joinPending: false, readyPending: false } });
   act(() => {
-    socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
+    socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
     socket.receive('playerUnready', { playerId: 'p1' });
     socket.receive('playerDisconnected', { players: [{ playerId: 'p1', seatId: 1 }] });
   });
@@ -113,7 +113,7 @@ it('clears a departed browser’s identity and seats and requires a reload', asy
   const view = render(<App socket={socket} />);
   await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+  act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
   act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice')] }));
 
   await user.click(screen.getByRole('button', { name: 'Ready Up' }));
@@ -145,9 +145,9 @@ it('ignores an old join acknowledgement and events after disconnect', async () =
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
 
   act(() => socket.disconnect());
-  act(() => socket.emissions[0].ack({ playerId: 'old', seatId: 1 }));
+  act(() => socket.emissions[0].ack({ ok: true, playerId: 'old', seatId: 1 }));
   act(() => socket.receive('playerJoined', { players: [player(1, 'old', 'Alice')] }));
-  act(() => socket.receive('error', { code: 'INVALID_NAME', message: 'Old error' }));
+  act(() => socket.reject({ code: 'INVALID_NAME', message: 'Old error' }));
 
   expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
   expect(within(screen.getByRole('dialog')).getByRole('alert'))

@@ -27,8 +27,8 @@ export function activation(power = 'selfPeek') {
 }
 
 export function activatePowerClient(socket, localId = 'p1', power = 'selfPeek') {
-  socket.emissions.find(entry => entry.event === 'joinRoom').ack({ playerId: localId, seatId: localId === 'p1' ? 1 : 2 });
   socket.receive('playerJoined', { players });
+  socket.emissions.find(entry => entry.event === 'joinRoom').ack({ ok: true, playerId: localId, seatId: localId === 'p1' ? 1 : 2 });
   socket.receive('dealComplete', { cards });
   socket.receive('turnChanged', { playerId: 'p1' });
   socket.receive('cardDrawn', localId === 'p1'

@@ -29,7 +29,7 @@ import { allowsPowerTargetOwner } from '../game/powerPolicy.js';
 /** Display recipient-authorized hands and actions; empty positions reserve invisible space.
  * @param {{ players: import('../../../shared/protocol.js').PlayerSummary[],
  * cards: import('../../../shared/protocol.js').CardView[],
- * identity: import('../../../shared/protocol.js').JoinAck,
+ * identity: import('../../../shared/protocol.js').PlayerIdentity,
  * turnPlayerId: string | null,
  * drawnCard: import('../../../shared/protocol.js').DrawnCardView | null,
  * discardTop: import('../../../shared/protocol.js').DiscardView | null,

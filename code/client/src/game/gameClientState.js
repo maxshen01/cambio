@@ -1,13 +1,13 @@
 // Defines client display state and internal actions; authoritative game state stays on the server.
 /**
- * @typedef {import('../../../shared/protocol.js').JoinAck} Identity
+ * @typedef {import('../../../shared/protocol.js').PlayerIdentity} Identity
  * @typedef {import('../../../shared/protocol.js').PlayerSummary} PlayerSummary
  * @typedef {import('../../../shared/protocol.js').GameError} GameError
  * @typedef {'connecting' | 'connected' | 'failed' | 'lost'} Connection
- * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST', message: string } | GameError} DisplayError
+ * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST' | 'COMMAND_TIMEOUT', message: string } | GameError} DisplayError
  * @typedef {'usePower' | 'choosePowerTargets' | 'skipPower' | 'finishPowerPeek' | 'choosePowerSwap'} PowerAction
  * @typedef {{ power: import('../../../shared/powerDefinitions.js').Power, stage: 'awaitingChoice' | 'awaitingTargets' | 'viewingPeek' | 'awaitingSwap' }} PowerPrompt
- * @typedef {{ action: 'drawCard' | 'discardDrawnCard' | 'swapDrawnCard' | PowerAction | 'attemptMatch' | 'chooseCardToGive', target?: import('../../../shared/protocol.js').HandSlotRef, source?: 'deck' | 'discard', awaitingPenalty?: boolean }} GameplayRequest
+ * @typedef {{ action: 'drawCard' | 'discardDrawnCard' | 'swapDrawnCard' | PowerAction | 'attemptMatch' | 'chooseCardToGive', target?: import('../../../shared/protocol.js').HandSlotRef, source?: 'deck' | 'discard' }} GameplayRequest
  * @typedef {{ id: number, card: import('../../../shared/protocol.js').HandSlotRef & { faceUp: true, cardId: number } }} MatchFlip
  * @typedef {Object} GameClientState
  * @property {Connection} connection
@@ -62,7 +62,10 @@
  * | { type: 'matchRevealExpired', id: number }
  * | { type: 'matchFeedbackExpired', id: number }
  * | { type: 'matchingSessionEnded' }
- * | { type: 'serverErrorReceived', error: GameError }} GameClientAction
+ * | { type: 'commandTimedOut' }
+ * | { type: 'sessionReplaced', connected: boolean }
+ * | { type: 'commandAcknowledged', next?: 'turnComplete' | 'awaitingSwap' }
+ * | { type: 'commandRejected', error: GameError }} GameClientAction
  */
 
 /** @param {boolean} connected @returns {GameClientState} */

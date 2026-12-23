@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { powerRoom } from '../helpers/powerRoom.js';
-import { nextEvent } from '../helpers/socket.js';
+import { accepted, rejectedCommand, nextEvent } from '../helpers/socket.js';
 
 for (const skip of [false, true]) {
   test(`Jack ${skip ? 'Skip after activation' : 'swap'}: public activation and ordered, facedown resolution`, async t => {
@@ -19,7 +19,7 @@ for (const skip of [false, true]) {
     const b = state.players[2].hand[0].card;
     room.clear();
     const turns = clients.map(client => nextEvent(client, 'turnChanged'));
-    clients[0].emit(skip ? 'skipPower' : 'choosePowerTargets', skip ? {} : targets);
+    await accepted(clients[0], skip ? 'skipPower' : 'choosePowerTargets', skip ? {} : targets);
     await Promise.all(turns);
     await room.drain();
     records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
@@ -31,12 +31,10 @@ for (const skip of [false, true]) {
     assert.equal(state.players[2].hand[0].card, skip ? b : a);
     room.clear();
     const before = structuredClone(state);
-    const error = nextEvent(clients[0], 'error');
-    clients[0].emit('choosePowerTargets', targets);
-    assert.equal((await error).code, 'NOT_YOUR_TURN');
+    await rejectedCommand(clients[0], 'choosePowerTargets', targets, 'NOT_YOUR_TURN');
     await room.drain(clients[0]);
     assert.deepEqual(state, before);
-    records.forEach((record, index) => assert.deepEqual(record.map(item => item.event), index === 0 ? ['error'] : []));
+    records.forEach(record => assert.deepEqual(record, []));
   });
 }
 
@@ -51,12 +49,9 @@ test('Jack rejection is requester-only and preserves public activation for retry
   ]) {
     room.clear();
     const before = structuredClone(state);
-    const error = nextEvent(client, 'error');
-    client.emit('choosePowerTargets', payload);
-    assert.equal((await error).code, code);
+    await rejectedCommand(client, 'choosePowerTargets', payload, code);
     await room.drain(client);
     assert.deepEqual(state, before);
-    records.forEach((record, index) => assert.deepEqual(record.map(item => item.event),
-      [...clients, observer][index] === client ? ['error'] : []));
+    records.forEach(record => assert.deepEqual(record, []));
   }
 });

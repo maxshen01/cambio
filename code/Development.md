@@ -80,9 +80,9 @@ Server diagnostic lines include a timestamp, socket ID, event name, outcome, and
 
 ### Socket.IO inspection with Postman
 
-Create a **Socket.IO** request to `ws://localhost:3000` (or your configured port). Set the event name to `joinRoom`, send `{"displayName":"Alice"}` as its JSON argument, enable **Ack**, and listen for `playerJoined` and `error`. A blank event name sends `message`, which diagnostics report as `unhandled`.
+Create a **Socket.IO** request to `ws://localhost:3000` (or your configured port). Set the event name to `joinRoom`, send `{"displayName":"Alice"}` as its JSON argument, enable **Ack**, and listen for `playerJoined`. The acknowledgement returns the joining identity on success or a private error on rejection. A blank event name sends `message`, which diagnostics report as `unhandled`.
 
-After joining, send `ready` with `{}` and no Ack; a lobby player can also send `unready` with `{}` and no Ack when eligible. Use four clients to inspect the deal and separate memorization confirmations. Eligibility, exact responses, recipient privacy, and error mappings belong to [Events Contract](../project-managment/Events%20Contract.md#connection--lobby-events) and [setup events](../project-managment/Events%20Contract.md#setup--deal-events). See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities and limitations.
+Keep **Ack** enabled for every command. After joining, send `ready` with `{}`. An eligible lobby player can also send `unready` with `{}`. Use four clients to inspect the deal and separate memorization confirmations. Eligibility, exact responses, recipient privacy, and error mappings belong to [Events Contract](../project-managment/Events%20Contract.md#connection--lobby-events) and [setup events](../project-managment/Events%20Contract.md#setup--deal-events). See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities and limitations.
 
 ### Connection and fault diagnosis
 

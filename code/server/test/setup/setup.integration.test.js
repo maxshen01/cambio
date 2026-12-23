@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../../src/game/state.js';
-import { nextEvent, recordEvents } from '../helpers/socket.js';
+import { accepted, rejectedCommand, nextEvent, recordEvents } from '../helpers/socket.js';
 import { harness, join, dealtHarness, confirmReady } from '../helpers/room.js';
 
 test('fourth memorization notice precedes exactly one first turn without observer updates', async t => {
@@ -13,7 +13,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
   const { records, clear } = recordEvents(t, recipients);
   for (const [index, client] of clients.entries()) {
     const turns = index === 3 ? clients.map(recipient => nextEvent(recipient, 'turnChanged')) : [];
-    await confirmReady(client, clients);
+    await confirmReady(client, clients, index === 3 ? 'turnChanged' : undefined);
     await Promise.all(turns);
     await drain(client);
     assert.equal(gameState.phase, index === 3 ? 'active' : 'memorization');
@@ -21,7 +21,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
     if (index === 0) {
       const before = structuredClone(gameState);
       const lengths = records.map(record => record.length);
-      client.emit('ready', {});
+      await accepted(client, 'ready', {});
       await drain(client);
       assert.deepEqual(records.map(record => record.length), lengths);
       assert.deepEqual(gameState, before);
@@ -35,12 +35,10 @@ test('fourth memorization notice precedes exactly one first turn without observe
   }
   clear();
   const before = structuredClone(gameState);
-  const rejected = nextEvent(clients[0], 'error');
-  clients[0].emit('ready', {});
-  assert.equal((await rejected).code, 'READY_NOT_AVAILABLE');
+  await rejectedCommand(clients[0], 'ready', {}, 'READY_NOT_AVAILABLE');
   await drain(clients[0]);
   assert.deepEqual(gameState, before);
-  records.forEach((record, index) => assert.deepEqual(record.map(item => item.event), index === 0 ? ['error'] : []));
+  records.forEach(record => assert.deepEqual(record, []));
 });
 
 for (const readyCount of [0, 3]) {
@@ -121,29 +119,27 @@ test('fourth lobby Ready sends one recipient-private deal after the ready notice
     clients.push(client);
     if (seat === 1) {
       const ready = nextEvent(client, 'playerReady');
-      client.emit('ready', {});
+      await accepted(client, 'ready', {});
       assert.deepEqual(await ready, { playerId: client.id });
       assert.equal(gameState.players[0].isReady, true);
     }
   }
 
   assert.deepEqual(gameState.players.map(player => player.isReady), [true, false, false, false]);
-  clients[0].emit('ready', {});
+  await accepted(clients[0], 'ready', {});
   await drain(clients[0]);
   assert.equal(readyEvents.length, 1);
   for (const client of clients.slice(1)) {
     const events = clients.map(recipient => nextEvent(recipient, 'playerReady'));
     const complete = client === clients[3] ? clients.map(recipient => nextEvent(recipient, 'dealComplete')) : [];
-    client.emit('ready', {});
+    await accepted(client, 'ready', {});
     assert.deepEqual(await Promise.all(events), clients.map(() => ({ playerId: client.id })));
     await Promise.all(complete);
     if (client !== clients[3]) assert.equal(deals.length, 0);
   }
   const count = readyEvents.length;
   const dealtState = structuredClone(gameState);
-  const unreadyRejected = nextEvent(clients[0], 'error');
-  clients[0].emit('unready', {});
-  assert.equal((await unreadyRejected).code, 'READY_NOT_AVAILABLE');
+  await rejectedCommand(clients[0], 'unready', {}, 'READY_NOT_AVAILABLE');
   await drain(clients[0]);
   assert.equal(readyEvents.length, count);
   assert.equal(outsiderUpdates, 0);

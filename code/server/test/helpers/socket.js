@@ -1,4 +1,18 @@
-// Bounded event waits remove every listener and timer on both success and failure.
+// Bounded Socket.IO assertions for command callbacks and authoritative events.
+import assert from 'node:assert/strict';
+
+export async function accepted(client, event, payload, next) {
+  const result = await client.timeout(1500).emitWithAck(event, payload);
+  assert.deepEqual(result, next ? { ok: true, next } : { ok: true });
+}
+
+export async function rejectedCommand(client, event, payload, code) {
+  const result = await client.timeout(1500).emitWithAck(event, payload);
+  assert.equal(typeof result.error?.message, 'string');
+  assert.deepEqual(result, { ok: false, error: { code, message: result.error.message } });
+}
+
+// Remove every listener and timer on both success and failure.
 export function nextEvent(socket, event, failureEvent) {
   return new Promise((resolve, reject) => {
     function cleanup() {

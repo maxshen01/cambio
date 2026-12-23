@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activeHarness, join, confirmReady } from '../helpers/room.js';
-import { nextEvent } from '../helpers/socket.js';
+import { rejectedCommand, nextEvent } from '../helpers/socket.js';
 import { createGameState } from '../../src/game/state.js';
 
 test('active departure with a pending card preserves seats and allows replacement/redeal', async t => {
@@ -91,7 +91,7 @@ for (const action of ['drawCard', 'discardDrawnCard', 'swapDrawnCard']) {
     const logs = t.mock.method(console, 'error', () => {});
     const notices = clients.map(client => nextEvent(client, 'gameAborted'));
     clients[0].emit(action, action === 'drawCard' ? { source: 'deck' }
-      : action === 'swapDrawnCard' ? { target: { playerId: clients[0].id, handSlotId: 1 } } : {});
+      : action === 'swapDrawnCard' ? { target: { playerId: clients[0].id, handSlotId: 1 } } : {}, () => assert.fail('Aborted command received an acknowledgement'));
     for (const notice of await Promise.all(notices)) {
       assert.equal(notice.reason, 'SERVER_ERROR');
       assert.equal('playerId' in notice, false);
@@ -123,9 +123,7 @@ test('unseated and successive departures do not duplicate an active abort', asyn
   clients[0].on('gameAborted', () => abortCount++);
   await disconnect(outsider);
   // The server completed departure before survivor output is checked.
-  const rejection = nextEvent(clients[0], 'error');
-  clients[0].emit('ready', {});
-  await rejection;
+  await rejectedCommand(clients[0], 'ready', {}, 'READY_NOT_AVAILABLE');
   assert.equal(gameState.phase, 'active');
   assert.equal(abortCount, 0);
   const abort = nextEvent(clients[0], 'gameAborted');

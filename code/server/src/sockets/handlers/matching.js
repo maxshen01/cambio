@@ -1,6 +1,7 @@
 // Publishes ordered, face-safe matching effects through the shared error/recovery boundary.
 import { attemptMatch, chooseCardToGive } from '../../game/matchSettlement.js';
 import { PLAYER_ROOM } from '../rooms.js';
+import { createCommandBoundary } from '../boundary.js';
 import { logSocket } from '../log.js';
 
 /** Register matching and mandatory gifts; observers receive only their own rejections.
@@ -11,7 +12,8 @@ import { logSocket } from '../log.js';
  * @param {() => number} [random]
  */
 export function registerMatching(io, socket, state, run, random = Math.random) {
-  socket.on('attemptMatch', payload => run(socket, 'attemptMatch', () => {
+  const command = createCommandBoundary(run, socket);
+  socket.on('attemptMatch', (payload, ack) => command('attemptMatch', ack, () => {
     const action = attemptMatch(state, socket.id, payload, random);
     io.to(PLAYER_ROOM).emit('flipCard', action.flip);
     io.to(PLAYER_ROOM).emit('matchResult', action.result);
@@ -19,20 +21,25 @@ export function registerMatching(io, socket, state, run, random = Math.random) {
     logSocket('info', socket.id, 'attemptMatch', 'accepted', {
       outcome: action.result.outcome, giftRequired: action.result.giftRequired,
     });
-    if (action.recovery) recover(action.recovery);
+    if (action.recovery) {
+      recover(action.recovery);
+      return null;
+    }
+    return { ok: true };
   }));
 
-  socket.on('chooseCardToGive', payload => run(socket, 'chooseCardToGive', () => {
+  socket.on('chooseCardToGive', (payload, ack) => command('chooseCardToGive', ack, () => {
     const action = chooseCardToGive(state, socket.id, payload, random);
     if (action.kind !== 'settled') {
       recover(action);
-      return;
+      return null;
     }
     io.to(PLAYER_ROOM).emit('cardGiven', {
       from: action.from, to: action.to, card: { ...action.to, faceUp: false },
     });
     publishPenalty(action.penalty);
     logSocket('info', socket.id, 'chooseCardToGive', 'accepted');
+    return { ok: true };
   }));
 
   /** Gift and penalty faces are omitted even for the sender and recipient.

@@ -59,7 +59,7 @@ it('retains memorization faces through other confirmations and rejection, then r
   expect(otherReady.readyPending).toBe(true);
   expect(otherReady.cards).toEqual(memorization.cards);
   const rejected = gameClientReducer(otherReady, {
-    type: 'serverErrorReceived', error: { code: 'READY_NOT_AVAILABLE', message: 'Try again' },
+    type: 'commandRejected', error: { code: 'READY_NOT_AVAILABLE', message: 'Try again' },
   });
   expect(rejected.cards).toEqual(memorization.cards);
   expect(selectGameClient(rejected).permissions.canReady).toBe(true);

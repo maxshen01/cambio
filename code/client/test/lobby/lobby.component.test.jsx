@@ -31,10 +31,10 @@ describe('lobby join flow', () => {
     expect(socket.emissions[0]).toMatchObject({ event: 'joinRoom', payload: { displayName: 'Alice' } });
     expect(screen.getByRole('button', { name: 'Join lobby' })).toBeDisabled();
 
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice')] }));
     expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join lobby' })).toBeDisabled();
-    act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice')] }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Join lobby' })).not.toBeInTheDocument();
@@ -54,7 +54,7 @@ describe('lobby join flow', () => {
     await user.type(name, 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
 
-    act(() => socket.receive('error', { code: 'INVALID_NAME', message: 'Enter a different name.' }));
+    act(() => socket.reject({ code: 'INVALID_NAME', message: 'Enter a different name.' }));
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Enter a different name.');
     expect(screen.getByRole('button', { name: 'Join lobby' })).toBeEnabled();
     await user.type(name, 'x');
@@ -73,9 +73,10 @@ describe('lobby join flow', () => {
     await user.type(name, 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
     await user.type(name, '2');
-    act(() => socket.receive('error', { code: 'INVALID_NAME', message: 'That name is already taken.' }));
+    act(() => socket.reject({ code: 'INVALID_NAME', message: 'That name is already taken.' }));
     expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
-    act(() => socket.receive('error', { code: 'ROOM_FULL', message: 'This room is full.' }));
+    await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+    act(() => socket.reject({ code: 'ROOM_FULL', message: 'This room is full.' }));
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('This room is full.');
     await user.type(name, '3');
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('This room is full.');
@@ -88,7 +89,7 @@ describe('lobby join flow', () => {
 
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Cara');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p3', seatId: 3 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p3', seatId: 3 }));
     act(() => socket.receive('playerJoined', {
       players: [player(1, 'p1', 'Alice', true), player(3, 'p3', 'Cara')],
     }));
@@ -110,27 +111,30 @@ describe('lobby join flow', () => {
     render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
     act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice')] }));
 
     const ready = screen.getByRole('button', { name: 'Ready Up' });
     expect(ready).toBeEnabled();
     await user.click(ready);
-    expect(socket.emissions[1]).toEqual({ event: 'ready', payload: {}, ack: undefined });
+    expect(socket.emissions[1]).toEqual({ event: 'ready', payload: {}, ack: expect.any(Function) });
     expect(ready).toBeDisabled();
     expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Not ready')).toBeInTheDocument();
     await user.click(ready);
     expect(socket.emissions).toHaveLength(2);
 
     act(() => socket.receive('playerReady', { playerId: 'p1' }));
+    expect(screen.getByRole('button', { name: 'Unready' })).toBeDisabled();
+    act(() => socket.accept());
     expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Ready')).toBeInTheDocument();
     const unready = screen.getByRole('button', { name: 'Unready' });
     expect(unready).toBeEnabled();
     await user.click(unready);
-    expect(socket.emissions[2]).toEqual({ event: 'unready', payload: {}, ack: undefined });
+    expect(socket.emissions[2]).toEqual({ event: 'unready', payload: {}, ack: expect.any(Function) });
     expect(unready).toBeDisabled();
     expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Ready')).toBeInTheDocument();
     act(() => socket.receive('playerUnready', { playerId: 'p1' }));
+    act(() => socket.accept());
     expect(screen.getByRole('button', { name: 'Ready Up' })).toBeEnabled();
     expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Not ready')).toBeInTheDocument();
   });
@@ -141,7 +145,7 @@ describe('lobby join flow', () => {
     render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
     act(() => socket.receive('playerJoined', { players: [
       player(1, 'p1', 'Alice', true), player(2, 'p2', 'Bob', true),
       player(3, 'p3', 'Cara', true), player(4, 'p4', 'Dan', true),
@@ -159,10 +163,10 @@ describe('lobby join flow', () => {
     const view = render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
     act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice', true)] }));
     await user.click(screen.getByRole('button', { name: 'Unready' }));
-    act(() => socket.receive('error', { code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
+    act(() => socket.reject({ code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Ready is not available right now.');
     expect(screen.getByRole('button', { name: 'Unready' })).toBeEnabled();
     expect(within(screen.getByRole('listitem', { name: 'Seat 1' })).getByText('Ready')).toBeInTheDocument();
@@ -176,14 +180,14 @@ describe('lobby join flow', () => {
     render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
     act(() => socket.receive('playerJoined', { players: [
       player(1, 'p1', 'Alice', true), player(2, 'p2', 'Bob', true),
       player(3, 'p3', 'Cara', true), player(4, 'p4', 'Dan'),
     ] }));
     await user.click(screen.getByRole('button', { name: 'Unready' }));
     act(() => socket.receive('playerReady', { playerId: 'p4' }));
-    act(() => socket.receive('error', { code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
+    act(() => socket.reject({ code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
     expect(screen.getByRole('button', { name: 'Unready' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Ready is not available right now.');
   });
@@ -194,11 +198,11 @@ describe('lobby join flow', () => {
     const view = render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p1', seatId: 1 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
     act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice'), player(2, 'p2', 'Bob')] }));
 
     await user.click(screen.getByRole('button', { name: 'Ready Up' }));
-    act(() => socket.receive('error', { code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
+    act(() => socket.reject({ code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Ready is not available right now.');
     expect(screen.getByRole('button', { name: 'Ready Up' })).toBeEnabled();
     act(() => socket.receive('playerReady', { playerId: 'p2' }));
@@ -233,7 +237,7 @@ describe('lobby join flow', () => {
     const view = render(<App socket={socket} />);
     await user.type(screen.getByRole('textbox', { name: /name/i }), 'Cara');
     await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-    act(() => socket.emissions[0].ack({ playerId: 'p3', seatId: 3 }));
+    act(() => socket.emissions[0].ack({ ok: true, playerId: 'p3', seatId: 3 }));
     act(() => socket.receive('playerJoined', { players: [
       player(1, 'p1', 'Alice', true), player(2, 'p2', 'Bob'), player(3, 'p3', 'Cara'),
     ] }));

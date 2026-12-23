@@ -5,7 +5,7 @@
  * @typedef {{ players: PlayerSummary[] }} LobbyView
  * @typedef {({ reason: 'PLAYER_DISCONNECTED', playerId: string } | { reason: 'SERVER_ERROR', playerId?: never }) & { lobby: LobbyView }} GameAborted
  * @typedef {{ displayName: string }} JoinRequest
- * @typedef {{ playerId: string, seatId: SeatId }} JoinAck
+ * @typedef {{ playerId: string, seatId: SeatId }} PlayerIdentity
  * @typedef {{ playerId: string }} ReadyNotice
  * @typedef {{ playerId: string }} TurnChanged
  * @typedef {{ source: 'deck' | 'discard' }} DrawRequest
@@ -36,22 +36,28 @@
  * @typedef {{ from: HandSlotRef, to: HandSlotRef, card: FacedownCardView }} CardGiven
  * @typedef {{ target: HandSlotRef, card: FacedownCardView }} PenaltyCardDrawn
  * @typedef {{ cardCount: 8, maxCards: 8 }} HandLimitWarning
- * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'POWER_CHOICE_REQUIRED' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} GameErrorCode
+ * @typedef {'ALREADY_IN_ROOM' | 'INVALID_NAME' | 'GAME_ALREADY_STARTED' | 'ROOM_FULL' | 'NOT_IN_ROOM' | 'READY_NOT_AVAILABLE' | 'NOT_YOUR_TURN' | 'INVALID_DRAW_SOURCE' | 'INVALID_GAMEPLAY_PAYLOAD' | 'DRAW_NOT_AVAILABLE' | 'DECK_EMPTY' | 'DISCARD_EMPTY' | 'MUST_SWAP_DISCARD_DRAW' | 'POWER_CHOICE_REQUIRED' | 'RESOLUTION_NOT_AVAILABLE' | 'NO_DRAWN_CARD' | 'INVALID_TARGET' | 'MATCH_RESOLVING' | 'MATCH_NOT_AVAILABLE' | 'INVALID_MATCH_TARGET' | 'GIFT_NOT_AVAILABLE' | 'INVALID_GIFT_TARGET' | 'POWER_NOT_AVAILABLE' | 'INVALID_POWER_ACTION' | 'INVALID_POWER_TARGET' | 'SWAP_NOT_ALLOWED' | 'INVALID_TARGET_COUNT'} GameErrorCode
  * @typedef {{ code: GameErrorCode, message: string }} GameError
- * @typedef {Object} ClientEvents
- * @property {(payload: JoinRequest, ack?: (identity: JoinAck) => void) => void} joinRoom
- * @property {(payload: Record<string, never>) => void} ready
- * @property {(payload: Record<string, never>) => void} unready
- * @property {(payload: DrawRequest) => void} drawCard
- * @property {(payload: Record<string, never>) => void} discardDrawnCard
- * @property {(payload: DrawnSwapRequest) => void} swapDrawnCard
- * @property {(payload: Record<string, never>) => void} usePower
- * @property {(payload: ChoosePowerTargetsRequest) => void} choosePowerTargets
- * @property {(payload: PlayerSwap) => void} choosePowerSwap
- * @property {(payload: Record<string, never>) => void} skipPower
- * @property {(payload: Record<string, never>) => void} finishPowerPeek
- * @property {(payload: MatchRequest) => void} attemptMatch
- * @property {(payload: GiftRequest) => void} chooseCardToGive
+ * @typedef {{ ok: false, error: GameError }} CommandRejection
+ * @typedef {{ ok: true } | CommandRejection} CommandAck
+ * @typedef {({ ok: true } & PlayerIdentity) | CommandRejection} JoinAck
+ * @typedef {{ ok: true, next: 'turnComplete' | 'awaitingSwap' } | CommandRejection} FinishPeekAck
+ * @typedef {Object} SetupEvents
+ * @property {(payload: JoinRequest, ack: (result: JoinAck) => void) => void} joinRoom
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} ready
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} unready
+ * @typedef {Object} GameplayEvents
+ * @property {(payload: DrawRequest, ack: (result: CommandAck) => void) => void} drawCard
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} discardDrawnCard
+ * @property {(payload: DrawnSwapRequest, ack: (result: CommandAck) => void) => void} swapDrawnCard
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} usePower
+ * @property {(payload: ChoosePowerTargetsRequest, ack: (result: CommandAck) => void) => void} choosePowerTargets
+ * @property {(payload: PlayerSwap, ack: (result: CommandAck) => void) => void} choosePowerSwap
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} skipPower
+ * @property {(payload: Record<string, never>, ack: (result: FinishPeekAck) => void) => void} finishPowerPeek
+ * @property {(payload: MatchRequest, ack: (result: CommandAck) => void) => void} attemptMatch
+ * @property {(payload: GiftRequest, ack: (result: CommandAck) => void) => void} chooseCardToGive
+ * @typedef {SetupEvents & GameplayEvents} ClientEvents
  * @typedef {Object} ServerEvents
  * @property {(payload: LobbyView) => void} playerJoined
  * @property {(payload: LobbyView) => void} playerDisconnected
@@ -70,6 +76,5 @@
  * @property {(payload: CardGiven) => void} cardGiven
  * @property {(payload: PenaltyCardDrawn) => void} penaltyCardDrawn
  * @property {(payload: HandLimitWarning) => void} handLimitWarning
- * @property {(payload: GameError) => void} error
  */
 export {};

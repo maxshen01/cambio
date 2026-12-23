@@ -1,55 +1,74 @@
-// Correlates one local gameplay request with its own confirmation or rejection.
-import { sameSlot } from './powerPolicy.js';
-/** @typedef {import('./gameClientState.js').GameClientState} State */
-/** @typedef {import('./gameClientState.js').GameClientAction} Action */
-/** @typedef {import('./gameClientState.js').GameplayRequest} Request */
+// A single in-flight command belongs to one socket generation and one callback.
+import { selectGameClient } from './gameSelectors.js';
+import { getPowerDefinition } from './powerPolicy.js';
+import { clearActionRequests } from './sessionControl.js';
+import { logClientEvent } from '../socket/log.js';
 
-/** Closing a queen/king peek opens its next stage locally; subsequent socket requests
- * remain ordered. All requests with explicit confirmations retain one shared lock.
- * @param {State} before @param {State} next @param {Action} action @returns {State}
- */
-export function reconcileGameplayRequest(before, next, action) {
-  const request = before.gameplayRequest;
-  if (!request || next === before) return next;
-  if (['gameAborted', 'dealReceived', 'connectionLost', 'connectionFailed', 'matchingSessionEnded'].includes(action.type)) return next;
-  let finished = false;
-  let retained = request;
-  if (action.type === 'serverErrorReceived') {
-    finished = requestErrorMatches(request, action.error.code);
-    if (!finished) next = { ...next, powerPrompt: before.powerPrompt, pendingPowerAction: before.pendingPowerAction };
-  }
-  if (action.type === 'drawnCardReceived') finished = request.action === 'drawCard'
-    && action.card.playerId === before.identity?.playerId && action.card.source === request.source;
-  if (action.type === 'matchResultReceived' && request.action === 'attemptMatch'
-    && action.notice.whoFlipped === before.identity?.playerId && request.target && sameSlot(request.target, action.notice.target)) {
-    finished = action.notice.outcome !== 'wrong';
-    if (!finished) retained = { ...request, awaitingPenalty: true };
-  }
-  if (action.type === 'penaltyCardReceived') {
-    finished = request.action === 'attemptMatch' && Boolean(request.awaitingPenalty) && action.notice.target.playerId === before.identity?.playerId
-      || request.action === 'chooseCardToGive' && before.pendingMatch?.stage === 'awaitingPenalty'
-      && before.pendingMatch.matcherPlayerId === before.identity?.playerId && next.pendingMatch === null;
-  }
-  if (action.type === 'powerActivated') finished = request.action === 'usePower' && action.notice.playerId === before.identity?.playerId;
-  if (action.type === 'powerPeekResult') finished = request.action === 'choosePowerTargets'
-    && before.turnPlayerId === before.identity?.playerId && next.powerPeekTargets !== before.powerPeekTargets;
-  if (action.type === 'turnChanged') finished = ['discardDrawnCard', 'swapDrawnCard', 'skipPower', 'finishPowerPeek', 'choosePowerTargets', 'choosePowerSwap'].includes(request.action)
-    && before.turnPlayerId === before.identity?.playerId && before.awaitingTurn;
-  return { ...next, gameplayRequest: finished ? null : retained, turnPending: !finished };
-}
+/** @typedef {import('../../../shared/protocol.js').CommandAck | import('../../../shared/protocol.js').JoinAck | import('../../../shared/protocol.js').FinishPeekAck} Reply */
+/** @typedef {import('./gameClientState.js').GameplayRequest | { action: 'joinRoom' | 'ready' | 'unready' }} Request */
 
-/** Errors are requester-only, but a delayed error from a different action must not
- * release the current request. The protocol supplies codes rather than request IDs.
- * @param {Request} request @param {import('../../../shared/protocol.js').GameErrorCode} code
+/** Send only after acquiring the synchronous lock. Board events never settle a command.
+ * @param {import('./sessionControl.js').SessionControl} control
+ * @param {import('./sessionControl.js').GameSocket} socket
+ * @param {import('./sessionControl.js').ClientDispatch} dispatch
  */
-function requestErrorMatches(request, code) {
-  if (code === 'NOT_IN_ROOM') return true;
-  if (request.action === 'attemptMatch') return ['MATCH_NOT_AVAILABLE', 'INVALID_MATCH_TARGET'].includes(code);
-  if (request.action === 'chooseCardToGive') return ['GIFT_NOT_AVAILABLE', 'INVALID_GIFT_TARGET'].includes(code);
-  if (code === 'NOT_YOUR_TURN' || code === 'MATCH_RESOLVING') return true;
-  if (request.action === 'drawCard') return ['INVALID_DRAW_SOURCE', 'DRAW_NOT_AVAILABLE', 'DECK_EMPTY', 'DISCARD_EMPTY'].includes(code);
-  if (request.action === 'swapDrawnCard' || request.action === 'discardDrawnCard') {
-    return ['RESOLUTION_NOT_AVAILABLE', 'NO_DRAWN_CARD', ...(request.action === 'swapDrawnCard' ? ['INVALID_TARGET'] : ['MUST_SWAP_DISCARD_DRAW', 'POWER_CHOICE_REQUIRED'])].includes(code);
-  }
-  return ['POWER_NOT_AVAILABLE', 'INVALID_POWER_ACTION', 'INVALID_POWER_TARGET', 'INVALID_TARGET_COUNT', 'SWAP_NOT_ALLOWED'].includes(code);
+export function createCommandDispatcher(control, socket, dispatch) {
+  /**
+   * @param {keyof import('./gameSelectors.js').GamePermissions} permission
+   * @param {Request} request
+   * @param {(ack: (result: Reply) => void) => void} send
+   */
+  return function submit(permission, request, send) {
+    if (!control.active || control.lost || control.socket !== socket || !socket.connected
+      || control.pending || !selectGameClient(control.state).permissions[permission]) return;
+
+    const generation = control.generation;
+    const pending = { timer: setTimeout(expire, 10_000) };
+    control.pending = pending;
+    const event = request.action;
+    // An ordinary peek's discard and turn events may clear the prompt before its reply.
+    const expectsSwap = event === 'finishPowerPeek'
+      && Boolean(getPowerDefinition(control.state.powerPrompt?.power)?.postPeekSwap);
+    if (event === 'joinRoom') dispatch({ type: 'joinRequested' });
+    else if (event === 'ready' || event === 'unready') dispatch({ type: 'readyRequested' });
+    else dispatch({ type: 'gameplayRequested', request: { ...request, action: event } });
+
+    function current() {
+      return control.active && !control.lost && control.generation === generation
+        && control.socket === socket && control.pending === pending;
+    }
+
+    // The server may have committed the action. Release the seat and never retry it.
+    function expire() {
+      if (!current()) return;
+      clearActionRequests(control);
+      control.lost = true;
+      dispatch({ type: 'commandTimedOut' });
+      logClientEvent(event, 'timeout');
+      socket.disconnect();
+    }
+
+    logClientEvent(event, 'sent');
+    send(result => {
+      if (!current() || !socket.connected) return;
+      // A missing or incomplete reply leaves the outcome unknown until timeout.
+      if (!result || typeof result.ok !== 'boolean') return;
+      if (result.ok && event === 'joinRoom' && !('playerId' in result)) return;
+      if (result.ok && event === 'finishPowerPeek'
+        && (!('next' in result) || result.next !== (expectsSwap ? 'awaitingSwap' : 'turnComplete'))) return;
+      if (!result.ok && !result.error) return;
+      clearActionRequests(control);
+      if (!result.ok) {
+        dispatch({ type: 'commandRejected', error: result.error });
+        logClientEvent(event, 'rejected', { code: result.error.code });
+        return;
+      }
+      if ('playerId' in result) {
+        dispatch({ type: 'joinAcknowledged', identity: { playerId: result.playerId, seatId: result.seatId } });
+      } else {
+        dispatch({ type: 'commandAcknowledged', next: 'next' in result ? result.next : undefined });
+      }
+      logClientEvent(event, 'acknowledged');
+    });
+  };
 }

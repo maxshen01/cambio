@@ -1,7 +1,7 @@
 // Fault injection exercises recovery after mutation without adding production debug controls.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGameBoundary } from '../../src/sockets/boundary.js';
+import { createGameBoundary, createCommandBoundary } from '../../src/sockets/boundary.js';
 import { activeGame } from '../helpers/activeGame.js';
 import { createGameState } from '../../src/game/state.js';
 import { DomainError } from '../../src/game/domainError.js';
@@ -85,16 +85,17 @@ test('a failing live disconnect excludes the departed player and accepts later a
   assert.equal(ran, true);
 });
 
-test('live domain errors remain private and leave state unchanged', () => {
+test('gameplay validation returns exactly one private rejection without an error event', () => {
   const state = activeGame();
   const before = structuredClone(state);
-  const errors = [];
+  const replies = [];
   const run = createGameBoundary({ to() { assert.fail('no broadcast'); } }, state);
-  run({ id: 'p2', emit: (event, payload) => errors.push({ event, payload }) }, 'drawCard', () => {
+  const command = createCommandBoundary(run, { id: 'p2', connected: true, emit: () => assert.fail('duplicate error') });
+  command('drawCard', result => replies.push(result), () => {
     throw new DomainError('NOT_YOUR_TURN', 'It is not your turn.');
   });
   assert.deepEqual(state, before);
-  assert.deepEqual(errors, [{ event: 'error', payload: { code: 'NOT_YOUR_TURN', message: 'It is not your turn.' } }]);
+  assert.deepEqual(replies, [{ ok: false, error: { code: 'NOT_YOUR_TURN', message: 'It is not your turn.' } }]);
 });
 
 test('normal live departure suppresses nested cleanup and releases its guard', () => {
