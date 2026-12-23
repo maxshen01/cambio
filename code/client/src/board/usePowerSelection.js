@@ -1,6 +1,6 @@
 // Local power selections commit on the final valid click, with synchronous burst guards.
 import { useEffect, useRef, useState } from 'react';
-import { getPowerDefinition, getPowerSelectionPolicy, isPowerTargetAllowed, sameSlot } from '../game/powerPolicy.js';
+import { getPowerSelectionPolicy, isPowerTargetAllowed, sameSlot } from '../game/powerPolicy.js';
 
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef */
 
@@ -37,7 +37,7 @@ export function usePowerSelection({ prompt, cards, ownerId, turnPlayerId, drawnP
    */
   function isHandBlocked(playerId, targets) {
     return policy?.count === 2 && (targets.length === 2
-      || policy.kind === 'swap' && targets.some(target => target.playerId === playerId));
+      || policy.ownership === 'differentPlayers' && targets.some(target => target.playerId === playerId));
   }
 
   /** Read refs rather than rendered state when multiple clicks arrive in one burst.
@@ -63,7 +63,7 @@ export function usePowerSelection({ prompt, cards, ownerId, turnPlayerId, drawnP
     if (next.length !== policy.count) return;
     submitting.current = true;
     onChooseTargets(policy.kind === 'swap' ? { first: next[0], second: next[1] }
-      : getPowerDefinition(prompt?.power)?.postPeekSwap ? next : next[0]);
+      : policy.payload === 'peekTargets' ? next : next[0]);
   }
 
   return {

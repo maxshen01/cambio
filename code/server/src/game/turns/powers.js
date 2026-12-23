@@ -1,46 +1,14 @@
-// Power definitions and actions; socket notifications and recipient views are separate.
+// Validate power requests against the current server state before applying effects.
+import { powerDefinitions } from '../../../../shared/powerDefinitions.js';
 import { DomainError } from '../domainError.js';
 import { requireTurnPlayer, finishTurn } from './lifecycle.js';
 /**
  * @typedef {import('../types.js').GameState} GameState
- * @typedef {import('../types.js').Power} Power
  * @typedef {import('../types.js').PowerStage} PowerStage
- * @typedef {{ differentPlayers: boolean }} SwapPolicy
- * @typedef {{ payload: 'peekTarget' | 'peekTargets', count: 1 | 2, ownership: 'self' | 'opponent' | 'any' }} PeekPolicy
- * @typedef {{ initialAction: 'peek', peek: PeekPolicy, swap: SwapPolicy | null }
- *   | { initialAction: 'swap', swap: SwapPolicy }} PowerDefinition
+ * @typedef {import('../../../../shared/powerDefinitions.js').SwapPolicy} SwapPolicy
+ * @typedef {import('../../../../shared/powerDefinitions.js').PeekPolicy} PeekPolicy
+ * @typedef {import('../../../../shared/powerDefinitions.js').PowerDefinition} PowerDefinition
  */
-
-/** Shared by Jack and the optional post-peek swaps. @type {SwapPolicy} */
-const swapPolicy = { differentPlayers: true };
-
-/** All power-specific behavior lives here. A peek with a swap policy offers that swap
- * when the peek closes. Without a swap, closing the peek finishes the turn. Wire payload forms stay explicit.
- * @type {Readonly<Record<Power, PowerDefinition>>}
- */
-const powerDefinitions = {
-  selfPeek: {
-    initialAction: 'peek',
-    peek: { payload: 'peekTarget', count: 1, ownership: 'self' },
-    swap: null,
-  },
-  opponentPeek: {
-    initialAction: 'peek',
-    peek: { payload: 'peekTarget', count: 1, ownership: 'opponent' },
-    swap: null,
-  },
-  blindSwap: { initialAction: 'swap', swap: swapPolicy },
-  onePeekSwap: {
-    initialAction: 'peek',
-    peek: { payload: 'peekTargets', count: 1, ownership: 'any' },
-    swap: swapPolicy,
-  },
-  twoPeekSwap: {
-    initialAction: 'peek',
-    peek: { payload: 'peekTargets', count: 2, ownership: 'any' },
-    swap: swapPolicy,
-  },
-};
 
 /** Public reveal expected during each pending power stage.
  * @type {Readonly<Record<PowerStage, boolean>>}
@@ -121,13 +89,13 @@ export function usePower(state, id) {
  */
 export function choosePowerTargets(state, id, payload, random = Math.random) {
   const { player, card, power, definition } = requirePendingPower(state, id, ['awaitingTargets']);
-  if (definition.initialAction === 'swap') {
-    const pair = validateSwapPair(state, payload, definition.swap);
+  if (definition.initial.kind === 'swap') {
+    const pair = validateSwapPair(state, payload, definition.initial);
     const result = exchangePair(pair);
     finishTurn(state, player, card, random);
     return result;
   }
-  const targets = validatePeekTargets(state, id, payload, definition.peek);
+  const targets = validatePeekTargets(state, id, payload, definition.initial);
   state.pendingPower = { power, stage: 'awaitingPeekDone' };
   return { kind: /** @type {const} */ ('peek'), targets };
 }
@@ -204,7 +172,7 @@ function validateSwapPair(state, payload, policy) {
   }
   const first = occupiedSlot(state, payload.first);
   const second = occupiedSlot(state, payload.second);
-  if (policy.differentPlayers && first.target.playerId === second.target.playerId) {
+  if (policy.ownership === 'differentPlayers' && first.target.playerId === second.target.playerId) {
     throw new DomainError('SWAP_NOT_ALLOWED', 'Choose cards belonging to different players.');
   }
   return { first, second };
@@ -233,10 +201,10 @@ export function choosePowerSwap(state, id, payload, random = Math.random) {
  * @param {PowerDefinition} definition
  */
 function requirePostPeekSwap(definition) {
-  if (definition.initialAction !== 'peek' || !definition.swap) {
+  if (definition.initial.kind !== 'peek' || !definition.postPeekSwap) {
     throw new DomainError('POWER_NOT_AVAILABLE', 'This power has no post-peek swap.');
   }
-  return definition.swap;
+  return definition.postPeekSwap;
 }
 
 /** Decline before activation, during selection, or at the supported post-peek swap.
@@ -254,10 +222,10 @@ export function skipPower(state, id, random = Math.random) {
  */
 export function finishPowerPeek(state, id, random = Math.random) {
   const { player, card, power, definition } = requirePendingPower(state, id, ['awaitingPeekDone']);
-  if (definition.initialAction !== 'peek') {
+  if (definition.initial.kind !== 'peek') {
     throw new DomainError('POWER_NOT_AVAILABLE', 'This power has no peek to finish.');
   }
-  if (definition.swap) {
+  if (definition.postPeekSwap) {
     state.pendingPower = { power, stage: 'awaitingSwap' };
     return { completed: false };
   }

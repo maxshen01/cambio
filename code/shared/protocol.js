@@ -24,7 +24,7 @@
  * @typedef {{ cards: CardView[] }} DealComplete
  * @typedef {{ peekTarget: HandSlotRef } | { peekTargets: HandSlotRef[] } | PlayerSwap} ChoosePowerTargetsRequest
  * @typedef {{ playerId: string }} PowerResolutionStarted
- * @typedef {{ power: 'selfPeek' | 'opponentPeek' | 'blindSwap' | 'onePeekSwap' | 'twoPeekSwap' }} PowerAvailable Owner-only offer after a powered deck draw, or after the legacy discard-start path.
+ * @typedef {{ power: import('./powerDefinitions.js').Power }} PowerAvailable Owner-only offer after a powered deck draw, or after the legacy discard-start path.
  * @typedef {{ playerId: string, faceUp: true, cardId: number }} PowerCardRevealed
  * @typedef {{ targets: CardView[] }} PowerPeekResult
  * @typedef {{ target: HandSlotRef }} MatchRequest

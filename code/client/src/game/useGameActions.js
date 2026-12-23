@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { checkDisplayName } from '../../../shared/displayName.js';
 import { logClientEvent } from '../socket/log.js';
 import { selectGameClient } from './gameSelectors.js';
-import { getPowerDefinition, getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
+import { getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
 
 /** Commands share the same session locks used by incoming confirmations and cleanup.
  * @param {{ socket: import('./sessionControl.js').GameSocket,
@@ -108,16 +108,15 @@ export function useGameActions({ socket, dispatch, session }) {
     }
     /** @type {import('../../../shared/protocol.js').ChoosePowerTargetsRequest} */
     let payload;
-    const definition = getPowerDefinition(state.powerPrompt.power);
     const policy = getPowerSelectionPolicy(state.powerPrompt);
-    if (!definition || !policy) return;
+    if (!policy) return;
     if (policy.kind === 'swap') {
       if (!('first' in target) || !isValidPowerSelection(policy, [target.first, target.second], state.cards, state.identity.playerId)) return;
       payload = {
         first: { playerId: target.first.playerId, handSlotId: target.first.handSlotId },
         second: { playerId: target.second.playerId, handSlotId: target.second.handSlotId },
       };
-    } else if (definition.postPeekSwap) {
+    } else if (policy.payload === 'peekTargets') {
       if (!Array.isArray(target) || !isValidPowerSelection(policy, target, state.cards, state.identity.playerId)) return;
       payload = { peekTargets: target.map(ref => ({ playerId: ref.playerId, handSlotId: ref.handSlotId })) };
     } else {

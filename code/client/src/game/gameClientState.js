@@ -6,7 +6,7 @@
  * @typedef {'connecting' | 'connected' | 'failed' | 'lost'} Connection
  * @typedef {{ code: 'CONNECTION_FAILED' | 'CONNECTION_LOST', message: string } | GameError} DisplayError
  * @typedef {'usePower' | 'choosePowerTargets' | 'skipPower' | 'finishPowerPeek' | 'choosePowerSwap'} PowerAction
- * @typedef {{ power: 'selfPeek' | 'opponentPeek' | 'blindSwap' | 'onePeekSwap' | 'twoPeekSwap', stage: 'awaitingChoice' | 'awaitingTargets' | 'awaitingPeekDone' | 'awaitingSwap' }} PowerPrompt
+ * @typedef {{ power: import('../../../shared/powerDefinitions.js').Power, stage: 'awaitingChoice' | 'awaitingTargets' | 'awaitingPeekDone' | 'awaitingSwap' }} PowerPrompt
  * @typedef {{ action: 'drawCard' | 'discardDrawnCard' | 'swapDrawnCard' | PowerAction | 'attemptMatch' | 'chooseCardToGive', target?: import('../../../shared/protocol.js').HandSlotRef, source?: 'deck' | 'discard', awaitingPenalty?: boolean }} GameplayRequest
  * @typedef {{ id: number, card: import('../../../shared/protocol.js').HandSlotRef & { faceUp: true, cardId: number } }} MatchFlip
  * @typedef {Object} GameClientState

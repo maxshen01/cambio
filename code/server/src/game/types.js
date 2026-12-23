@@ -1,6 +1,6 @@
 // Authoritative model from Game Data Model.md; no game-state object is a public payload.
 /**
- * @typedef {'selfPeek' | 'opponentPeek' | 'blindSwap' | 'onePeekSwap' | 'twoPeekSwap'} Power
+ * @typedef {import('../../../shared/powerDefinitions.js').Power} Power
  * @typedef {'awaitingChoice' | 'awaitingTargets' | 'awaitingPeekDone' | 'awaitingSwap'} PowerStage
  * @typedef {{ power: Power, stage: PowerStage }} PendingPower
  * @typedef {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13} Rank
