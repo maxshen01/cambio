@@ -48,7 +48,15 @@ export const instructions = [
     title: 'Choose two cards', message: 'Select two different cards from any hands.',
   },
 
-  // Power offers. The Done stage needs no instruction.
+  {
+    id: 'finishPeek', when: ({ prompt }) => prompt?.stage === 'awaitingPeekDone'
+      && getPowerSelectionPolicy(prompt)?.kind === 'peek',
+    title: 'Finish your peek', message: ({ prompt }) => prompt?.power === 'twoPeekSwap'
+      ? 'Click either revealed card to finish your peek.'
+      : 'Click the revealed card again to finish your peek.',
+  },
+
+  // Power offers.
   {
     id: 'selfPeek', when: offered('selfPeek'),
     title: 'Peek at your card', message: 'Peek at one of your own cards.',

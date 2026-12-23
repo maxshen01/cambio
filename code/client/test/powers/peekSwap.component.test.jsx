@@ -1,4 +1,4 @@
-// Queen/king controls progress locally after Done while preserving rejection recovery.
+// Queen/king controls progress locally after peek completion while preserving rejection recovery.
 import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -25,7 +25,7 @@ const peek = (seat, slot) => hand(seat).getByRole('button', { name: `Peek at slo
 const swap = (seat, slot = 1) => hand(seat).getByRole('button', { name: `Swap slot ${slot}` });
 const targets = [1, 2].map(handSlotId => ({ playerId: 'p1', handSlotId, faceUp: true, cardId: handSlotId + 1 }));
 
-it('king selects two cards in one hand, then Done opens a fresh different-player swap without a server event', async () => {
+it('king selects two cards in one hand, then closing either card opens a fresh different-player swap without a server event', async () => {
   const { socket, user, container } = await board();
   expect(peek(1, 1)).toHaveFocus();
   await user.keyboard('{Enter}');
@@ -43,9 +43,12 @@ it('king selects two cards in one hand, then Done opens a fresh different-player
   ]);
   act(() => socket.receive('powerPeekResult', { targets }));
   expect(hand(1).getAllByRole('img', { name: /face up/ })).toHaveLength(2);
-  const done = screen.getByRole('button', { name: 'Done' });
-  done.focus(); await user.keyboard(' ');
-  fireEvent.click(done);
+  const firstCard = hand(1).getByRole('button', { name: 'Finish peek at slot 1' });
+  expect(firstCard).toHaveFocus();
+  expect(screen.getAllByRole('button', { name: /Finish peek/ })).toHaveLength(2);
+  expect(screen.getByText('Click either revealed card to finish your peek.')).toBeVisible();
+  await user.keyboard(' ');
+  fireEvent.click(firstCard);
   expect(socket.emissions.filter(e => e.event === 'finishPowerPeek')).toHaveLength(1);
   expect(hand(1).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
@@ -63,18 +66,18 @@ it('king selects two cards in one hand, then Done opens a fresh different-player
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
 });
 
-it('queen submits its first peek click and restores the face and Done after rejection', async () => {
+it('queen submits its first peek click and restores the face and its action after rejection', async () => {
   const { socket, user } = await board('onePeekSwap');
   await user.click(peek(2, 2)); fireEvent.click(peek(1, 1));
   expect(socket.emissions.find(e => e.event === 'choosePowerTargets').payload).toEqual({ peekTargets: [{ playerId: 'p2', handSlotId: 2 }] });
   act(() => socket.receive('powerPeekResult', { targets: [{ playerId: 'p2', handSlotId: 2, faceUp: true, cardId: 6 }] }));
-  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await user.click(screen.getByRole('button', { name: 'Finish peek at slot 2' }));
   await user.click(swap(1));
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' }));
+  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry peek completion' }));
   expect(document.querySelectorAll('.setup-hand__slot--selected')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Finish peek at slot 2' })).toBeEnabled();
   expect(hand(2).getByRole('img', { name: 'Slot 2, face up' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await user.click(screen.getByRole('button', { name: 'Finish peek at slot 2' }));
   expect(hand(2).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   expect(swap(1)).toBeEnabled();
 });

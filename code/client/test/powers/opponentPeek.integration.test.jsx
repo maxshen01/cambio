@@ -61,7 +61,7 @@ it.each([7, 8, 9, 10])('%s: four boards activate, immediately select a peek, and
         await user.click(targetHand.getByRole('button', { name: 'Peek at slot 2' }));
         for (let index = 1; index < 4; index++) expect(views[index].container.querySelector('.setup-hand__slot--selected')).toBeNull();
 
-        await query(owner).findByRole('button', { name: 'Done' });
+        await query(owner).findByRole('button', { name: /Finish peek at slot/ });
         for (let index = 0; index < 4; index++) {
           const hand = within(query(index).getByRole('listitem', { name: 'Seat ' + targetSeat }));
           const image = await hand.findByRole('img', { name: `Slot 2, face ${index === owner ? 'up' : 'down'}` });
@@ -71,12 +71,12 @@ it.each([7, 8, 9, 10])('%s: four boards activate, immediately select a peek, and
           if (index !== owner) {
             expect(query(index).queryByRole('complementary')).not.toBeInTheDocument();
             expect(query(index).queryByRole('alert')).not.toBeInTheDocument();
-            expect(query(index).queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+            expect(query(index).queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
           }
         }
         expect(gameState.turn).toBe(sockets[owner].id);
         expect(gameState.pendingPower?.stage).toBe('awaitingPeekDone');
-        await user.click(query(owner).getByRole('button', { name: 'Done' }));
+        await user.click(query(owner).getByRole('button', { name: /Finish peek at slot/ }));
       } else {
         if (owner === 1) {
           await user.click(query(owner).getByRole('button', { name: 'Use', exact: true }));

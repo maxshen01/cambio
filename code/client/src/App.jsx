@@ -33,8 +33,8 @@ export function App({ socket }) {
               onMatch: actions.attemptMatch, onGive: actions.chooseCardToGive }}
             power={{ resolving: state.resolvingPower, prompt: state.powerPrompt, peekTargets: view.powerPeekTargets,
               pendingAction: state.pendingPowerAction, canUse: permissions.canUsePower, canChooseTargets: permissions.canChoosePowerTargets || permissions.canChoosePowerSwap,
-              canSkip: permissions.canSkipPower, canDone: permissions.canFinishPowerPeek,
-              onUse: actions.usePower, onChooseTargets: actions.choosePowerTargets, onSkip: actions.skipPower, onDone: actions.finishPowerPeek }}
+              canSkip: permissions.canSkipPower, canFinishPeek: permissions.canFinishPowerPeek,
+              onUse: actions.usePower, onChooseTargets: actions.choosePowerTargets, onSkip: actions.skipPower, onFinishPeek: actions.finishPowerPeek }}
             canDrawDiscard={canDrawDiscard} canReplace={canReplace} canDiscardDrawn={canDiscardDrawn}
             onDraw={drawFromDeck} onDrawDiscard={drawFromDiscard} onDiscard={discardDrawnCard} onSwap={replaceHandCard} canReady={canReady} onReady={toggleReady} />
         ) : <LobbyScreen players={players} localSeatId={identity?.seatId}

@@ -10,11 +10,11 @@ const handSlots = [1, 2, 3, 4, 5, 6, 7, 8];
  * actionMode: import('./HandSlot.jsx').HandAction, canAct: boolean, selectionBlocked?: boolean,
  * matchFlips?: import('../game/gameClientState.js').MatchFlip[], matchArtworkReady?: boolean, whoFlipped?: string,
  * selectedSlots: import('../../../shared/protocol.js').HandSlotId[],
- * peekTargets: import('../../../shared/protocol.js').CardView[],
+ * descriptionId?: string, peekTargets: import('../../../shared/protocol.js').CardView[],
  * onAction: (slot: import('../../../shared/protocol.js').HandSlotId) => void }} props
  */
 export function PlayerHand({ player, cards, position, isCurrentTurn, showReadiness, artworkReady,
-  actionMode, canAct, selectionBlocked = false, selectedSlots, peekTargets, onAction,
+  actionMode, canAct, selectionBlocked = false, selectedSlots, peekTargets, descriptionId, onAction,
   matchFlips = [], matchArtworkReady = false, whoFlipped }) {
   return (
     <li className={`setup-player setup-player--${position}${isCurrentTurn ? ' setup-player--current' : ''}${whoFlipped === player.playerId ? ' setup-player--flipped' : ''}`}
@@ -30,14 +30,19 @@ export function PlayerHand({ player, cards, position, isCurrentTurn, showReadine
       </div>
       <div className="setup-hand-frame">
         <div className="setup-hand">
-          {handSlots.map(slot => (
-            <HandSlot key={slot} playerId={player.playerId} slot={slot}
-              card={cards.find(card => card.handSlotId === slot)} artworkReady={artworkReady}
-              matchFlip={matchFlips.find(flip => flip.card.handSlotId === slot)} matchArtworkReady={matchArtworkReady}
-              actionMode={actionMode} canAct={canAct && (!selectionBlocked || selectedSlots.includes(slot))} selected={selectedSlots.includes(slot)}
-              peeked={peekTargets.some(card => card.playerId === player.playerId && card.handSlotId === slot)}
-              onAction={onAction} />
-          ))}
+          {handSlots.map(slot => {
+            const target = peekTargets.find(card => card.playerId === player.playerId && card.handSlotId === slot);
+            const mode = actionMode === 'finishPeek' && !target?.faceUp ? 'none' : actionMode;
+            return (
+              <HandSlot key={slot} playerId={player.playerId} slot={slot}
+                card={cards.find(card => card.handSlotId === slot)} artworkReady={artworkReady}
+                matchFlip={matchFlips.find(flip => flip.card.handSlotId === slot)} matchArtworkReady={matchArtworkReady}
+                actionMode={mode} descriptionId={descriptionId}
+                canAct={canAct && (!selectionBlocked || selectedSlots.includes(slot))} selected={selectedSlots.includes(slot)}
+                peeked={Boolean(target)}
+                onAction={onAction} />
+            );
+          })}
         </div>
       </div>
     </li>

@@ -1,4 +1,4 @@
-// One connected king flow covers two faces, silent Done, and a separate hidden swap.
+// One connected king flow covers two faces, silent peek completion, and a separate hidden swap.
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { io as connectClient } from 'socket.io-client';
@@ -8,7 +8,7 @@ import { activeGame } from '../../../server/test/helpers/activeGame.js';
 import { App } from '../../src/App.jsx';
 import { CARD_BACK_IMAGE } from '../../../shared/cardCatalog.js';
 
-it('four boards peek two king targets, close them with Done, then swap a different pair', async () => {
+it('four boards peek two king targets, close both via the second card, then swap a different pair', async () => {
   const { httpServer, io, gameState } = createServer();
   await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
   const sockets = [], views = [];
@@ -44,16 +44,17 @@ it('four boards peek two king targets, close them with Done, then swap a differe
     await waitFor(() => expect(hand(0, 1).getByRole('button', { name: 'Peek at slot 1' })).toBeEnabled());
     for (const slot of [1, 2]) await user.click(hand(0, 1).getByRole('button', { name: `Peek at slot ${slot}` }));
 
-    await query(0).findByRole('button', { name: 'Done' });
+    await query(0).findByRole('button', { name: 'Finish peek at slot 2' });
     expect(hand(0, 1).getAllByRole('img', { name: /face up/ })).toHaveLength(2);
     for (let viewer = 1; viewer < 4; viewer++) {
       await waitFor(() => expect(views[viewer].container.querySelectorAll('.setup-hand__slot--peeked')).toHaveLength(2));
       expect(hand(viewer, 1).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
+      expect(query(viewer).queryByRole('button', { name: /Finish peek/ })).not.toBeInTheDocument();
       expect(query(viewer).queryByRole('complementary')).not.toBeInTheDocument();
     }
-    await user.click(query(0).getByRole('button', { name: 'Done' }));
+    await user.click(query(0).getByRole('button', { name: 'Finish peek at slot 2' }));
     expect(hand(0, 1).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
-    // Done does not advance or discard; the second fresh card click submits the swap.
+    // Closing the peek does not advance or discard; the second fresh card click submits the swap.
     expect(gameState.pendingPower?.stage).toBe('awaitingSwap');
     expect(gameState.turn).toBe(sockets[0].id);
     for (let viewer = 0; viewer < 4; viewer++) expect(query(viewer).getByRole('img', { name: 'Drawn card for Player 1, face up' })).toBeVisible();

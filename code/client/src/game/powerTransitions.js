@@ -8,7 +8,7 @@ export function clearedPowerState() {
     powerPeekTargets: /** @type {import('../../../shared/protocol.js').CardView[]} */ ([]), pendingPowerAction: null };
 }
 
-/** Done opens an optional swap locally because the protocol has no success event.
+/** Closing a peek opens an optional swap locally because the protocol has no success event.
  * @param {GameClientState} state @param {import('./gameClientState.js').PowerAction} action
  * @returns {GameClientState}
  */
@@ -21,7 +21,7 @@ export function requestPowerAction(state, action) {
   return { ...state, turnPending: true, pendingPowerAction: action, error: null };
 }
 
-/** Release a rejected power request and restore retained peek faces only for Done rollback.
+/** Release a rejected power request and restore retained peek faces only if peek completion fails.
  * General errors and non-power request cleanup remain owned by the main reducer.
  * @param {GameClientState} state @param {import('../../../shared/protocol.js').LobbyError} error
  * @returns {Pick<GameClientState, 'powerPrompt' | 'pendingPowerAction'>}

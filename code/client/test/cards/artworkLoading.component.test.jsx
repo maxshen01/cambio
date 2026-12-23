@@ -55,24 +55,25 @@ it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baselin
     cards: cards().map(({ playerId, handSlotId }) => ({ playerId, handSlotId, faceUp: false })),
     drawnCard: { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 },
     power: { resolving: true, prompt: { power, stage: 'awaitingChoice' }, peekTargets: [],
-      pendingAction: null, canUse: true, canChooseTargets: false, canSkip: true, canDone: false,
-      onUse: vi.fn(), onChooseTargets: vi.fn(), onSkip: vi.fn(), onDone: vi.fn() },
+      pendingAction: null, canUse: true, canChooseTargets: false, canSkip: true, canFinishPeek: false,
+      onUse: vi.fn(), onChooseTargets: vi.fn(), onSkip: vi.fn(), onFinishPeek: vi.fn() },
   };
   const view = render(<GameBoard {...boardProps} />);
   await finish(CARD_BACK_IMAGE, CARD_IMAGES[7]);
   const shared = screen.getByRole('img', { name: 'Drawn card for Player 1, face up' });
   const viewing = { ...boardProps, power: { ...boardProps.power,
-    prompt: { power, stage: 'awaitingPeekDone' }, canUse: false, canSkip: false, canDone: true,
+    prompt: { power, stage: 'awaitingPeekDone' }, canUse: false, canSkip: false, canFinishPeek: true,
     peekTargets: [{ playerId: power === 'selfPeek' ? 'p1' : 'p2', handSlotId: 2, faceUp: true, cardId: 12 }],
   } };
   view.rerender(<GameBoard {...viewing} />);
-  expect(screen.getByRole('status')).toHaveTextContent('Loading cards');
+  expect(screen.getByText(/Loading cards/)).toBeVisible();
   expect(screen.getByRole('img', { name: 'Drawn card for Player 1, face up' })).toBe(shared);
   expect(screen.getAllByRole('img', { name: /Slot .*face down/ })).toHaveLength(16);
   await act(async () => requests.get(CARD_IMAGES[12]).reject(new Error('peek offline')));
   expect(screen.getByRole('alert')).toHaveTextContent('Card images could not be loaded');
   expect(shared).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: 'Finish peek at slot 2' }));
+  expect(viewing.power.onFinishPeek).toHaveBeenCalledOnce();
   requests.delete(CARD_IMAGES[12]);
   await user.click(screen.getByRole('button', { name: 'Retry card images' }));
   await finish(CARD_IMAGES[12]);

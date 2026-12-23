@@ -21,7 +21,10 @@ it.each([
   const at = stage => getInstruction({ ...initial, prompt: { power, stage } });
   expect(at('awaitingChoice').message).toContain(offerText);
   expect(at('awaitingTargets').message).toContain(targetText);
-  expect(at('awaitingPeekDone')).toBeNull();
+  if (power === 'blindSwap') expect(at('awaitingPeekDone')).toBeNull();
+  else expect(at('awaitingPeekDone').message).toBe(power === 'twoPeekSwap'
+    ? 'Click either revealed card to finish your peek.'
+    : 'Click the revealed card again to finish your peek.');
   if (power.endsWith('PeekSwap')) expect(at('awaitingSwap').message).toContain('different players');
 });
 

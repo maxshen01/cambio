@@ -4,7 +4,7 @@ import { sameSlot } from './powerPolicy.js';
 /** @typedef {import('./gameClientState.js').GameClientAction} Action */
 /** @typedef {import('./gameClientState.js').GameplayRequest} Request */
 
-/** A silent queen/king Done opens its next stage locally; subsequent socket requests
+/** Closing a queen/king peek opens its next stage locally; subsequent socket requests
  * remain ordered. All requests with explicit confirmations retain one shared lock.
  * @param {State} before @param {State} next @param {Action} action @returns {State}
  */

@@ -92,13 +92,17 @@ it('Use waits for public activation and the first legal target submits immediate
   expect(own().queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   act(() => revealPeek(socket));
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
-  expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
-  expect(screen.getByRole('group', { name: 'Self-peek actions' })).not.toHaveAttribute('aria-describedby');
-  expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
+  expect(screen.queryByRole('group', { name: 'Self-peek actions' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  expect(own().getByRole('button', { name: 'Finish peek at slot 2' }))
+    .toHaveAccessibleDescription('Click the revealed card again to finish your peek.');
+  fireEvent.click(own().getByRole('img', { name: 'Slot 1, face down' }));
+  expect(powerRequests(socket)).toHaveLength(2);
   expect(held()).toBe(shared);
 });
 
-it('retains the peek without a timer, hides it immediately on Done, and restores it after rejection', async () => {
+it('retains the peek without a timer, hides it immediately on card click, and restores it after rejection', async () => {
   const { socket, user } = await board();
   act(() => revealPeek(socket));
   vi.useFakeTimers();
@@ -107,18 +111,19 @@ it('retains the peek without a timer, hides it immediately on Done, and restores
     expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   } finally { vi.useRealTimers(); }
   const shared = held();
-  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await user.click(screen.getByRole('button', { name: /Finish peek at slot/ }));
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
-  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('Finish your peek')).not.toBeInTheDocument();
   expect(held()).toBe(shared);
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Retry Done');
-  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry peek completion' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Retry peek completion');
+  expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
-  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await user.click(screen.getByRole('button', { name: /Finish peek at slot/ }));
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
   expect(screen.queryByText('Peek at your card')).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
@@ -147,7 +152,7 @@ it('restores rejected activation and clears rejected targets without hiding the 
   expect(screen.queryByRole('button', { name: 'Confirm selection' })).not.toBeInTheDocument();
 });
 
-it('provides keyboard Use, automatic target submission, and Done', async () => {
+it('provides keyboard Use, automatic target submission, and peek completion', async () => {
   const { socket, user } = await board();
   screen.getByRole('button', { name: 'Use', exact: true }).focus();
   await user.keyboard('{Enter}');
@@ -157,7 +162,7 @@ it('provides keyboard Use, automatic target submission, and Done', async () => {
   expect(powerRequests(socket)).toHaveLength(2);
   expect(powerRequests(socket)[1].payload.peekTarget.handSlotId).toBe(1);
   act(() => socket.receive('powerPeekResult', { targets: [{ playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 12 }] }));
-  expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
   await user.keyboard('{Enter}');
   expect(powerRequests(socket).map(request => request.event)).toEqual(['usePower', 'choosePowerTargets', 'finishPowerPeek']);
 });
@@ -183,7 +188,7 @@ it.each(['abort', 'deal', 'loss'])('clears power controls and temporary faces on
     else if (boundary === 'deal') socket.receive('dealComplete', { cards });
     else socket.disconnect();
   });
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
@@ -210,7 +215,7 @@ it('opponent selection locks immediately without sharing outlines and retries af
   expect(powerRequests(socket)[2].payload).toEqual({ peekTarget: { playerId: 'p4', handSlotId: 1 } });
   act(() => socket.receive('powerPeekResult', { targets: [{ playerId: 'p4', handSlotId: 1, faceUp: true, cardId: 12 }] }));
   expect(hand(4).getByRole('img', { name: 'Slot 1, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
-  expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
 });
 
 it('targeted opponent sees only a highlighted back, without a message or power controls', async () => {

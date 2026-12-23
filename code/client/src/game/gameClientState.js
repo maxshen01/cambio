@@ -22,7 +22,7 @@
  * @property {boolean} awaitingTurn Resolution arrived; wait for turnChanged before enabling actions.
  * @property {boolean} resolvingPower Public resolution interval, including before the private prompt.
  * @property {PowerPrompt | null} powerPrompt Owner-only offer before activation, then choices during resolution.
- * @property {import('../../../shared/protocol.js').CardView[]} powerPeekTargets Authorized buffer; use the selector for visibility while Done is pending.
+ * @property {import('../../../shared/protocol.js').CardView[]} powerPeekTargets Authorized buffer; use the selector for visibility while peek completion is pending.
  * @property {PowerAction | null} pendingPowerAction
  * @property {GameplayRequest | null} gameplayRequest
  * @property {boolean} matchAttempted Local allowance consumed since the last new discard.
