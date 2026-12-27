@@ -2,6 +2,8 @@
 import { expect, it } from 'vitest';
 import { initialGameClientState } from '../../src/game/gameClientState.js';
 import { gameClientReducer } from '../../src/game/gameClientReducer.js';
+import { gameplayRequested } from '../helpers/gameplayRequest.js';
+import { activeClientState, powerDraw } from '../helpers/powerClient.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
 
 function joinedState() {
@@ -78,16 +80,28 @@ it('activation removes opening faces even if a local readiness notice was not re
   expect(selectGameClient(active).permissions).toMatchObject({ canDraw: true, canReady: false });
 });
 
-it('loss clears private and pending state and cannot be undone by late events or requests', () => {
-  const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
-  const lost = gameClientReducer({
-    ...memorization, joinPending: true, readyPending: true, pendingRequest: { action: 'drawCard', source: 'deck' }, awaitingTurn: true,
-    drawnCard: { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }, discardTop: { cardId: 8 },
-    movement: { id: 1, kind: 'draw', source: 'deck' },
-  }, { type: 'connectionLost' });
+function pendingDraw() {
+  const requested = gameClientReducer(activeClientState(), gameplayRequested({ action: 'drawCard', source: 'deck' }));
+  return gameClientReducer(requested, { type: 'drawnCardReceived', card: powerDraw() });
+}
+
+it.each([
+  ['joining', () => gameClientReducer(initialGameClientState(true), { type: 'joinRequested' })],
+  ['memorization', () => {
+    const dealt = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
+    return gameClientReducer(dealt, { type: 'readyRequested' });
+  }],
+  ['private draw before acknowledgement', pendingDraw],
+  ['waiting for the next turn', () => {
+    const offered = gameClientReducer(pendingDraw(), { type: 'commandAcknowledged' });
+    const skipping = gameClientReducer(offered, gameplayRequested({ action: 'skipPower' }));
+    return gameClientReducer(skipping, { type: 'discardPileReceived', top: { cardId: 7 } });
+  }],
+])('loss during %s clears private state and ignores late events and requests', (_stage, fixture) => {
+  const lost = gameClientReducer(fixture(), { type: 'connectionLost' });
   expect(lost).toMatchObject({
     connection: 'lost', identity: null, players: [], cards: [], stage: 'lobby', turnPlayerId: null,
-    drawnCard: null, discardTop: null, movement: null,
+    drawnCard: null, discardTop: null, movement: null, powerPrompt: null,
     joinPending: false, readyPending: false, pendingRequest: null, awaitingTurn: false,
   });
   for (const action of [

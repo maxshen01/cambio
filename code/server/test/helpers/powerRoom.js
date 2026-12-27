@@ -1,4 +1,5 @@
 // Controlled power draw and actions on the shared active socket fixture.
+import assert from 'node:assert/strict';
 import { activeHarness } from './room.js';
 import { accepted, nextEvent, recordEvents } from './socket.js';
 
@@ -7,10 +8,11 @@ export async function powerRoom(t, rank = 7) {
   const { clients } = room;
   const observer = await room.connect();
   const state = room.gameState;
-  const index = state.deck.cards.findIndex(card => card.rank === rank);
+  const index = state.deck.cards.findIndex(card => card.rank === rank && card.suit === 'clubs');
+  assert.ok(index >= 0, 'Missing power fixture for rank ' + rank);
   const [held] = state.deck.cards.splice(index, 1);
-  state.discardPile.cards.push(state.deck.cards.pop(), state.deck.cards.pop());
-  state.discardPile.topMatchStatus = 'matched';
+  state.discardPile.cards.push(state.deck.cards.pop());
+  state.discardPile.topMatchStatus = 'eligible';
   state.deck.cards.push(held);
   const recipients = [...clients, observer];
   const { records, clear } = recordEvents(t, recipients);

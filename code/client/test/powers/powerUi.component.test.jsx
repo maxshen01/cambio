@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../src/App.jsx';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, activation, revealPeek, players, cards } from '../helpers/powerClient.js';
+import { offerPower, activation, revealPeek, peek, players, cards } from '../helpers/powerClient.js';
 import { CARD_BACK_IMAGE, CARD_IMAGES } from '../../../shared/cardCatalog.js';
 
 async function board(localId = 'p1', power = 'selfPeek') {
@@ -14,7 +14,7 @@ async function board(localId = 'p1', power = 'selfPeek') {
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => activatePowerClient(socket, localId, power));
+  act(() => offerPower(socket, localId, power));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   return { socket, user };
 }
@@ -76,7 +76,7 @@ it('Use waits for public activation and the first legal target submits immediate
   expect(slot(2)).toHaveClass('setup-hand__slot--selected');
   expect(screen.getByRole('button', { name: "Don't use" })).toBeDisabled();
   expect(own().queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
-  act(() => revealPeek(socket));
+  act(() => socket.receive('powerPeekResult', peek));
   act(() => socket.accept());
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toHaveAttribute('src', CARD_IMAGES[12]);
   expect(screen.getByRole('button', { name: /Finish peek at slot/ })).toHaveFocus();
@@ -157,7 +157,7 @@ it('provides keyboard Use, automatic target submission, and peek completion', as
 it('shows an opponent only the public held card and facedown target outline', async () => {
   const { socket } = await board('p2');
   expect(screen.getByRole('img', { name: 'Drawn card for Player 1, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
-  act(() => revealPeek(socket));
+  act(() => revealPeek(socket, 'p2'));
   expect(held()).toHaveAttribute('src', CARD_IMAGES[7]);
   expect(slot(2)).toHaveClass('setup-hand__slot--peeked');
   expect(own().getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);

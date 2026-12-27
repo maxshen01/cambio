@@ -61,22 +61,24 @@ test('ordinary and red face cards discard immediately without a power', () => {
   }
 });
 
-for (const power of ['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap']) {
-  for (const action of ['discard', 'swap']) {
-    test(`${power}: deck ${action} never activates the power`, () => {
-      const state = activeGame();
-      const index = state.deck.cards.findIndex(card => card.power === power);
-      const [card] = state.deck.cards.splice(index, 1);
-      state.deck.cards.push(card);
-      drawCard(state, 'p1', { source: 'deck' });
-      if (action === 'discard') {
+for (const [rank, power] of [[7, 'selfPeek'], [9, 'opponentPeek'], [11, 'blindSwap'], [12, 'onePeekSwap'], [13, 'twoPeekSwap']]) {
+  for (const choice of ['skip after rejected discard', 'replace']) {
+    test(power + ': ' + choice + ' ends the turn without activation', () => {
+      const state = drawnPower(rank, 'p1', 'clubs');
+      const player = state.players[0];
+      const card = player.drawnCard;
+      assert.equal(card.power, power);
+      if (choice === 'replace') {
+        swapDrawnCard(state, 'p1', { target: { playerId: 'p1', handSlotId: 2 } });
+        assert.equal(player.hand[1].card, card);
+      } else {
         reject(state, () => discardDrawnCard(state, 'p1'), 'POWER_CHOICE_REQUIRED');
-        assert.equal(state.players[0].drawnCard, card);
+        assert.equal(player.drawnCard, card);
         skipPower(state, 'p1');
-      } else swapDrawnCard(state, 'p1', { target: { playerId: 'p1', handSlotId: 2 } });
+        assert.equal(state.discardPile.cards.at(-1), card);
+      }
       assert.equal(state.turn, 'p2');
       assert.equal(state.pendingPower, null);
-      assert.equal(action === 'discard' ? state.discardPile.cards.at(-1) : state.players[0].hand[1].card, card);
     });
   }
 }

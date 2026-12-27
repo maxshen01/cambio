@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { gameClientReducer as reduce } from '../../src/game/gameClientReducer.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
-import { powerClientState, cards, players } from '../helpers/powerClient.js';
+import { activeClientState as active, powerDraw, activation, cards, players } from '../helpers/powerClient.js';
 import { gameplayRequested } from '../helpers/gameplayRequest.js';
 
 const ref = (playerId = 'p2', handSlotId = 1) => ({ playerId, handSlotId });
@@ -13,7 +13,6 @@ const result = (outcome = 'wrong', whoFlipped = 'p1', target = ref(), giftRequir
 });
 const penalty = (target = ref('p1', 5)) => ({ type: 'penaltyCardReceived', notice: { target, card: { ...target, faceUp: false, cardId: 99 } } });
 const request = (action = 'attemptMatch', target = ref()) => gameplayRequested({ action, target });
-function active() { return { ...powerClientState(), drawnCard: null }; }
 
 it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing match attempts', playerId => {
   const target = ref(playerId);
@@ -32,7 +31,7 @@ it.each(['p1', 'p2'])('places %s’s last matched card facedown without renewing
 });
 
 it.each(['won', 'wrong', 'sameRankNoEffect', 'ineligible'])('%s consumes only the matching player allowance and preserves the pending card/source', outcome => {
-  const before = { ...powerClientState('p2'), discardTop: { cardId: outcome === 'wrong' ? 4 : 18 } };
+  const before = { ...reduce(active('p2'), { type: 'drawnCardReceived', card: powerDraw('selfPeek', 'p2') }), discardTop: { cardId: outcome === 'wrong' ? 4 : 18 } };
   const state = reduce(reduce(before, flip()), result(outcome, 'p2'));
   expect(state.matchAttempted).toBe(true);
   expect(state.drawnCard).toBe(before.drawnCard);
@@ -59,7 +58,7 @@ it.each(['missing', 'expired', 'different'])('uses the server discard when the r
 });
 
 it('another player winning with the same face preserves an earlier attempt and the held power offer', () => {
-  const offer = reduce(active(), { type: 'drawnCardReceived', card: { ...powerClientState().drawnCard, availablePower: 'selfPeek' } });
+  const offer = reduce(active(), { type: 'drawnCardReceived', card: powerDraw() });
   expect(offer.powerPrompt).toBeTruthy();
   const before = { ...offer, matchAttempted: true, discardTop: { cardId: 5 } };
   const state = reduce(reduce(before, flip()), result('won', 'p2'));
@@ -190,7 +189,10 @@ it.each(['abort', 'deal', 'loss'])('clears matching fields and ignores late noti
 });
 
 it('does not mix match flips with power peek buffers or allow matching through activated powers', () => {
-  const state = { ...powerClientState(), resolvingPower: true, powerPeekTargets: [{ ...ref('p1'), faceUp: true, cardId: 7 }] };
+  const offered = reduce(active(), { type: 'drawnCardReceived', card: powerDraw() });
+  const revealed = reduce(offered, { type: 'powerActivated', notice: activation() });
+  const state = reduce(revealed, { type: 'powerPeekResult', notice: { targets: [{ ...ref('p1'), faceUp: true, cardId: 7 }] } });
+  expect(state.powerPeekTargets).toHaveLength(1);
   expect(reduce(state, flip())).toBe(state);
   expect(selectGameClient(state).permissions.canMatch).toBe(false);
 });

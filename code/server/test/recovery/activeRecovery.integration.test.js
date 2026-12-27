@@ -2,22 +2,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activeHarness, join, confirmReady } from '../helpers/room.js';
-import { rejectedCommand, nextEvent } from '../helpers/socket.js';
+import { powerRoom } from '../helpers/powerRoom.js';
+import { accepted, rejectedCommand, nextEvent } from '../helpers/socket.js';
 import { createGameState } from '../../src/game/state.js';
 
 test('active departure with a pending card preserves seats and allows replacement/redeal', async t => {
-  const { connect, gameState, clients, disconnect } = await activeHarness(t);
-  gameState.discardPile.cards.push(gameState.deck.cards.pop(), gameState.deck.cards.pop());
-  gameState.discardPile.topMatchStatus = 'matched';
-  Object.assign(gameState.players[0], { drawnCard: gameState.deck.cards.pop(), drawnFrom: 'deck', drawnCardRevealed: true });
-  gameState.turnStep = 'awaitingDrawnCardResolution';
-  gameState.pendingPower = { power: 'selfPeek', stage: 'viewingPeek' };
-  gameState.pendingMatch = { matcherPlayerId: clients[0].id, recipientPlayerId: clients[1].id, stage: 'awaitingGift' };
-  gameState.cambioCalledBy = clients[0].id;
-  gameState.finalMatchGraceDeadline = 123;
-  gameState.winners = [clients[0].id];
-  for (const player of gameState.players) Object.assign(player, { isReady: true, score: 7, calledCambio: true });
+  const room = await powerRoom(t, 7);
+  const { connect, gameState, clients, disconnect } = room;
   const departedId = clients[0].id;
+  await room.draw();
+  await room.activate();
+  await accepted(clients[0], 'choosePowerTargets', { peekTarget: { playerId: departedId, handSlotId: 1 } });
+  await room.drain();
+  assert.equal(gameState.pendingPower.stage, 'viewingPeek');
   const survivors = clients.filter((_, i) => i !== 0);
   const orders = survivors.map(client => {
     const order = [];
@@ -65,8 +62,12 @@ for (const action of ['drawCard', 'discardDrawnCard', 'swapDrawnCard']) {
     const { gameState, io, clients, drain } = await activeHarness(t);
     const originalPlayers = [...gameState.players];
     if (action !== 'drawCard') {
-      Object.assign(gameState.players[0], { drawnCard: gameState.deck.cards.pop(), drawnFrom: 'deck' });
-      gameState.turnStep = 'awaitingDrawnCardResolution';
+      const deck = gameState.deck.cards;
+      const ordinary = deck.findIndex(card => !card.power);
+      assert.ok(ordinary >= 0);
+      deck.push(...deck.splice(ordinary, 1));
+      await accepted(clients[0], 'drawCard', { source: 'deck' });
+      await drain(clients[0]);
     }
     // Inject at a real rule boundary, with a one-shot fault so reset can complete.
     if (action === 'drawCard') {

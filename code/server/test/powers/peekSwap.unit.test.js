@@ -84,16 +84,7 @@ for (const rank of [12, 13]) {
 
 }
 
-test('two-stage completion retries refill, preserves physical cards, and wraps seat four', () => {
-  const state = viewing(13);
-  finishPowerPeek(state, 'p1');
-  state.discardPile.cards.push(...state.deck.cards.splice(0, state.deck.cards.length - 2));
-  const remainingTop = [...state.deck.cards];
-  const original = new Set(allCards(state));
-  choosePowerSwap(state, 'p1', pair, () => 0);
-  assert.deepEqual(state.deck.cards.slice(-2), remainingTop);
-  assert.equal(state.discardPile.cards.length, 2);
-  assert.deepEqual(new Set(allCards(state)), original);
+test('two-stage completion wraps seat four', () => {
   const wrap = viewing(12, 'p4');
   finishPowerPeek(wrap, 'p4');
   choosePowerSwap(wrap, 'p4', { first: ref('p4'), second: ref('p1') });

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useBoardInteractions } from '../../src/board/useBoardInteractions.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
-import { powerClientState } from '../helpers/powerClient.js';
+import { activeClientState, activation } from '../helpers/powerClient.js';
 
 const own = { playerId: 'p1', handSlotId: 1 };
 const other = { playerId: 'p2', handSlotId: 1 };
@@ -15,7 +15,9 @@ const viewing = { resolvingPower: true, powerPrompt: peek, powerPeekTargets: [re
 const targeting = power => ({ resolvingPower: true, powerPrompt: { power, stage: 'awaitingTargets' } });
 
 function board(overrides) {
-  const state = { ...powerClientState(), ...overrides };
+  const cardId = overrides.resolvingPower || overrides.powerPrompt ? activation(overrides.powerPrompt?.power).cardId : 6;
+  const drawnCard = { playerId: 'p1', source: 'deck', faceUp: true, cardId };
+  const state = { ...activeClientState(), drawnCard, ...overrides };
   const actions = { replaceHandCard: vi.fn(), attemptMatch: vi.fn(), chooseCardToGive: vi.fn(),
     choosePowerTargets: vi.fn(), finishPowerPeek: vi.fn() };
   const props = { identity: state.identity, ...selectGameClient(state), actions };
@@ -26,6 +28,8 @@ function board(overrides) {
 it.each([
   ['replace', {}, own, 'Replace slot 1 with drawn card', [1]],
   ['match', { drawnCard: null }, other, 'Match slot 1', [other]],
+  ['give', { pendingMatch: gift, drawnCard: null }, own, 'Give slot 1', [own]],
+  // Defensive priority check if an obsolete offer is still present during a gift.
   ['give', { pendingMatch: gift, powerPrompt: { power: 'selfPeek', stage: 'awaitingChoice' } }, own, 'Give slot 1', [own]],
   ['peek', targeting('selfPeek'), own, 'Peek at slot 1', [own]],
   ['peek', targeting('opponentPeek'), other, 'Peek at slot 1', [other]],
@@ -44,8 +48,8 @@ it.each([
 
 it.each([
   ['opponent replacement', {}, other],
-  ['opponent gift', { pendingMatch: gift }, other],
-  ['gift awaiting penalty', { pendingMatch: { ...gift, stage: 'awaitingPenalty' } }, own],
+  ['opponent gift', { pendingMatch: gift, drawnCard: null }, other],
+  ['gift awaiting penalty', { drawnCard: null, pendingMatch: { ...gift, stage: 'awaitingPenalty' } }, own],
   ['self-only power on opponent', targeting('selfPeek'), other],
   ['opponent-only power on self', targeting('opponentPeek'), own],
   ['unrelated peek slot', viewing, { ...own, handSlotId: 2 }],
@@ -60,14 +64,14 @@ it.each([
 });
 
 it('outlines a peek for observers without exposing a face or a completion action', () => {
-  const { slot } = board({ ...powerClientState('p2'), resolvingPower: true,
+  const { slot } = board({ identity: activeClientState('p2').identity, resolvingPower: true,
     powerPeekTargets: [{ ...own, faceUp: false }] });
   expect(slot(own)).toEqual({ kind: 'none', enabled: false, selected: false, peeked: true });
 });
 
 it.each([
   ['attemptMatch', { drawnCard: null }],
-  ['chooseCardToGive', { pendingMatch: gift }],
+  ['chooseCardToGive', { pendingMatch: gift, drawnCard: null }],
 ])('keeps only the submitted slot selected during %s', (action, state) => {
   const { slot } = board({ ...state, pendingRequest: { action, target: own } });
   expect(slot(own)).toMatchObject({ selected: true, enabled: false });

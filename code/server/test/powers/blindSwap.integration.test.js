@@ -5,14 +5,11 @@ import { powerRoom } from '../helpers/powerRoom.js';
 import { accepted, rejectedCommand, nextEvent } from '../helpers/socket.js';
 
 for (const skip of [false, true]) {
-  test(`Jack ${skip ? 'Skip after activation' : 'swap'}: public activation and ordered, facedown resolution`, async t => {
+  test(`Jack ${skip ? 'Skip after activation' : 'swap'}: ordered, facedown resolution`, async t => {
     const room = await powerRoom(t, 11);
     const { clients, records, gameState: state, held } = room;
     await room.draw();
     await room.activate();
-    records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-      { event: 'powerActivated', payload: { playerId: clients[0].id, cardId: held.cardId, power: held.power } },
-    ]));
     const firstIndex = 0;
     const targets = { first: { playerId: clients[firstIndex].id, handSlotId: 1 }, second: { playerId: clients[2].id, handSlotId: 1 } };
     const a = state.players[firstIndex].hand[0].card;

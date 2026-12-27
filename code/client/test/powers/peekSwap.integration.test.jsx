@@ -1,49 +1,18 @@
 // Hold the real server acknowledgement to check privacy and controls on four connected boards.
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { io as connectClient } from 'socket.io-client';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { createServer } from '../../../server/src/server.js';
-import { activeGame } from '../../../server/test/helpers/activeGame.js';
-import { App } from '../../src/App.jsx';
-import { CARD_BACK_IMAGE } from '../../../shared/cardCatalog.js';
+import { connectedGame } from '../helpers/connectedGame.jsx';
+import { CARD_BACK_IMAGE, CARD_IMAGES } from '../../../shared/cardCatalog.js';
 
 it.each([
   { power: 'onePeekSwap', count: 1, skip: true },
+  { power: 'onePeekSwap', count: 1, skip: false },
   { power: 'twoPeekSwap', count: 2, skip: false },
-])('four boards wait for $power acknowledgement before resolving the power', async ({ power, count, skip }) => {
-  const { httpServer, io, gameState } = createServer();
-  await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
-  const sockets = [], views = [];
-  const user = userEvent.setup();
-  const query = index => within(views[index].container);
-  const hand = (index, seat) => within(query(index).getByRole('listitem', { name: `Seat ${seat}` }));
+])('four boards wait for $power acknowledgement before resolving the power (skip=$skip)', async ({ power, count, skip }) => {
+  const { gameState, user, query, drawPower, expectTurn, close, views, io, sockets, hand } = await connectedGame({ draws: [count === 1 ? 12 : 13] });
   try {
-    for (let index = 0; index < 4; index++) {
-      const socket = connectClient(`http://127.0.0.1:${httpServer.address().port}`, {
-        autoConnect: false, reconnection: false, forceNew: true, transports: ['websocket'],
-      });
-      sockets.push(socket);
-      views.push(render(<App socket={socket} />));
-      await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
-      // Join is fixture setup; the feature actions below use realistic UI interactions.
-      fireEvent.change(query(index).getByRole('textbox'), { target: { value: `Player ${index + 1}` } });
-      await user.click(query(index).getByRole('button', { name: 'Join lobby' }));
-      await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
-    }
-    Object.assign(gameState, activeGame(sockets.map(socket => socket.id)));
-    const index = gameState.deck.cards.findIndex(card => card.power === power);
-    expect(index).toBeGreaterThanOrEqual(0);
-    gameState.deck.cards.push(...gameState.deck.cards.splice(index, 1));
-    const cards = gameState.players.flatMap(player => player.hand.map(slot => ({ playerId: player.id, handSlotId: slot.handSlotId, faceUp: false })));
-    for (const socket of sockets) {
-      io.sockets.sockets.get(socket.id).emit('dealComplete', { cards });
-      io.sockets.sockets.get(socket.id).emit('turnChanged', { playerId: sockets[0].id });
-    }
-    await waitFor(() => expect(query(0).getByRole('button', { name: 'Draw from deck' })).toBeEnabled());
-    await user.click(query(0).getByRole('button', { name: 'Draw from deck' }));
-    await query(0).findByRole('img', { name: 'Drawn card for Player 1, face up' });
-
+    const held = await drawPower(0);
+    expect(held.power).toBe(power);
     await user.click(await query(0).findByRole('button', { name: 'Use', exact: true }));
     await waitFor(() => expect(hand(0, 1).getByRole('button', { name: 'Peek at slot 1' })).toBeEnabled());
     for (let slot = 1; slot <= count; slot++) {
@@ -52,6 +21,10 @@ it.each([
 
     const finish = await query(0).findByRole('button', { name: `Finish peek at slot ${count}` });
     expect(hand(0, 1).getAllByRole('img', { name: /face up/ })).toHaveLength(count);
+    for (let slot = 1; slot <= count; slot++) {
+      expect(hand(0, 1).getByAltText('Slot ' + slot + ', face up'))
+        .toHaveAttribute('src', CARD_IMAGES[gameState.players[0].hand[slot - 1].card.cardId]);
+    }
     for (let viewer = 1; viewer < 4; viewer++) {
       await waitFor(() => expect(views[viewer].container.querySelectorAll('.setup-hand__slot--peeked')).toHaveLength(count));
       expect(hand(viewer, 1).queryByRole('img', { name: /face up/ })).not.toBeInTheDocument();
@@ -89,9 +62,9 @@ it.each([
       for (const seat of [2, 3]) await user.click(hand(0, seat).getByRole('button', { name: 'Swap slot 1' }));
     }
 
-    for (let viewer = 0; viewer < 4; viewer++) {
-      await waitFor(() => expect(query(viewer).getByRole('listitem', { name: 'Seat 2' })).toHaveAttribute('aria-current', 'true'));
-      expect(query(viewer).queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
+    await expectTurn(1);
+    expect(gameState.discardPile.cards.at(-1)).toBe(held);
+    for (const viewer of views.keys()) {
       expect(views[viewer].container.querySelector('.setup-hand__slot--selected')).toBeNull();
       for (const image of views[viewer].container.querySelectorAll('.setup-hand .setup-card')) expect(image).toHaveAttribute('src', CARD_BACK_IMAGE);
     }
@@ -99,8 +72,6 @@ it.each([
     expect(gameState.players[1].hand[0].card).toBe(skip ? a : b);
     expect(gameState.players[2].hand[0].card).toBe(skip ? b : a);
   } finally {
-    views.forEach(view => view.unmount());
-    sockets.forEach(socket => socket.disconnect());
-    await new Promise(resolve => io.close(resolve));
+    await close();
   }
 }, 15000);

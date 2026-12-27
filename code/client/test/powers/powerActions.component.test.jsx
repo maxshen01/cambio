@@ -4,13 +4,13 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useGameClient } from '../../src/game/useGameClient.js';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, activation, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
+import { offerPower, activation, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
 
 function hook(localId = 'p1', power = 'selfPeek') {
   const socket = new FakeSocket();
   const rendered = renderHook(() => useGameClient(socket), { wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => activatePowerClient(socket, localId, power));
+  act(() => offerPower(socket, localId, power));
   return { socket, ...rendered };
 }
 const commands = socket => socket.emissions.filter(entry => entry.event !== 'joinRoom');
@@ -182,7 +182,7 @@ it('keeps peek faces visible until closed, hides them while closing, restores on
 
 it('gives opponents public held-card faces and facedown targets but no power commands', () => {
   const { socket, result } = hook('p2');
-  act(() => revealPeek(socket));
+  act(() => revealPeek(socket, 'p2'));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 });
   expect(result.current.view.powerPeekTargets).toEqual([{ playerId: 'p1', handSlotId: 2, faceUp: false }]);
   expect(result.current.state.powerPrompt).toBeNull();
@@ -210,7 +210,7 @@ it('cleans all StrictMode listeners and ignores saved callbacks after unmount/so
   const socket = new FakeSocket();
   const rendered = renderHook(({ connection }) => useGameClient(connection), { initialProps: { connection: socket }, wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => activatePowerClient(socket));
+  act(() => offerPower(socket));
   const oldActions = rendered.result.current.actions;
   const late = powerEvents.map(event => [...socket.listeners.get(event)][0]);
   for (const event of powerEvents) expect(socket.listeners.get(event).size).toBe(1);

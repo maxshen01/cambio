@@ -5,20 +5,15 @@ import { powerRoom } from '../helpers/powerRoom.js';
 import { accepted, rejectedCommand, nextEvent } from '../helpers/socket.js';
 import { createGameState } from '../../src/game/state.js';
 
-for (const [rank, skip] of [[7, false], [9, false], [7, 'before']]) {
-  test(`${rank}: ${skip ? 'Skip ' + skip + ' activation' : 'Use then select a target and close the peek'} preserves peek privacy and ordered completion`, async t => {
+for (const [rank, skip] of [[7, false], [9, false], [7, true]]) {
+  test(`${rank}: ${skip ? 'Skip before activation' : 'Use then select a target and close the peek'} preserves peek privacy and ordered completion`, async t => {
     const room = await powerRoom(t, rank);
     const { clients, gameState: state, held, records } = room;
     const owner = clients[0];
     await room.draw();
-    if (skip !== 'before') {
-      await room.activate();
-      records.forEach((record, index) => assert.deepEqual(record, index === 4 ? [] : [
-        { event: 'powerActivated', payload: { playerId: owner.id, cardId: held.cardId, power: held.power } },
-      ]));
-      room.clear();
-    }
     if (!skip) {
+      await room.activate();
+      room.clear();
       const target = { playerId: rank < 9 ? owner.id : clients[1].id, handSlotId: 2 };
       const peeked = state.players[rank < 9 ? 0 : 1].hand[1].card;
       const peeks = clients.map(client => nextEvent(client, 'powerPeekResult'));

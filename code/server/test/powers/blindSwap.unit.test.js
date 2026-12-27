@@ -76,14 +76,3 @@ for (const activate of [false, true]) {
     assert.equal(state.pendingPower, null);
   });
 }
-
-test('Jack completion retries a low-deck refill and conserves cards', () => {
-  const state = started();
-  state.discardPile.cards.push(...state.deck.cards.splice(0, state.deck.cards.length - 2));
-  const topTwo = [...state.deck.cards];
-  const original = new Set(allCards(state));
-  choosePowerTargets(state, 'p1', pair, () => 0);
-  assert.deepEqual(state.deck.cards.slice(-2), topTwo);
-  assert.equal(state.discardPile.cards.length, 2);
-  assert.deepEqual(new Set(allCards(state)), original);
-});

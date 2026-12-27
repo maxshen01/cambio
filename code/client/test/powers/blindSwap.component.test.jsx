@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { App } from '../../src/App.jsx';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, activation, cards } from '../helpers/powerClient.js';
+import { offerPower, activation, cards } from '../helpers/powerClient.js';
 
 async function board() {
   const socket = new FakeSocket();
@@ -13,7 +13,7 @@ async function board() {
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => activatePowerClient(socket, 'p1', 'blindSwap'));
+  act(() => offerPower(socket, 'p1', 'blindSwap'));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
   act(() => socket.receive('powerActivated', activation('blindSwap')));

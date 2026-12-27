@@ -49,11 +49,12 @@ for (const source of [null, 'deck', 'discard']) {
     test(`abort reset: ${source ?? 'no draw'}, departing seat ${departing + 1}`, () => {
       const state = activeGame();
       const survivors = state.players.filter((_, index) => index !== departing);
-      const expected = structuredClone(survivors);
+      const expected = survivors.map(player => ({ ...player, hand: [], isReady: false }));
       state.players[departing].connected = false;
       for (const player of state.players) {
-        Object.assign(player, { isReady: true, score: 7, calledCambio: true });
+        Object.assign(player, { score: 7, calledCambio: true });
       }
+      // Seed even mutually exclusive fields to exercise cleanup after a partial mutation.
       if (source) Object.assign(state.players[0], {
         drawnCard: state.deck.cards.pop(), drawnFrom: source, drawnCardRevealed: true,
       });
@@ -64,7 +65,7 @@ for (const source of [null, 'deck', 'discard']) {
       });
       state.discardPile.cards.push(state.deck.cards.pop());
       resetAbortedGame(state);
-      assert.deepEqual(state, { ...createGameState(), players: expected.map(player => ({ ...player, hand: [] })) });
+      assert.deepEqual(state, { ...createGameState(), players: expected });
       state.players.forEach((player, index) => assert.equal(player, survivors[index]));
     });
   }
