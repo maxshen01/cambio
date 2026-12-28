@@ -44,7 +44,7 @@ Opening-card visibility and readiness eligibility follow [setup and memorization
 
 ### Turns and Cambio
 
-- Keep **Ready Up** and **Call Cambio** visible on the playing screen and disabled whenever their actions are unavailable; a disabled button sends no event. Enable Call Cambio according to [calling eligibility](../Game%20Rules.md#cambio-final-grace-and-scoring) and the [call contract](../Events%20Contract.md#callcambio). A call leaves the current turn controls available for unfinished work. Disable Call Cambio after successful `cambioCalled` and throughout `finalRound`.
+- Keep **Ready Up** and **Call Cambio** visible on the playing screen and disabled whenever their actions are unavailable; a disabled button sends no event. Enable Call Cambio according to [calling eligibility](../Game%20Rules.md#cambio-final-grace-and-scoring) and the [call contract](../Events%20Contract.md#callcambio). While a gift is pending, enable **Call Cambio** only for an otherwise eligible turn holder who is choosing the gift. Keep the gift prompt and selectable cards after the call. Other turn controls stay paused until settlement. A call outside settlement leaves the current turn controls available for unfinished work. Disable Call Cambio after successful `cambioCalled` and throughout `finalRound`.
 
 ### Drawing and resolving a card
 

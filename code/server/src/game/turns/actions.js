@@ -1,9 +1,29 @@
-// Draw from either pile and resolve ordinary discards and hand replacements.
+// Declare Cambio, draw from either pile, and resolve ordinary discards and replacements.
 import { requireTurnPlayer, finishTurn, advanceTurn } from './lifecycle.js';
 import { addToHand } from '../handAdditions.js';
 import { DomainError } from '../domainError.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
+
+/** Record the declaration without resolving the turn. Only the giver may call during settlement.
+ * @param {GameState} state @param {string} id
+ */
+export function callCambio(state, id) {
+  const player = state.players.find(player => player.id === id && player.connected);
+  if (!player) throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
+  if (state.cambioCalledBy !== null) {
+    throw new DomainError('CAMBIO_ALREADY_CALLED', 'Cambio has already been called.');
+  }
+  if (state.phase !== 'active' || state.turn === null || state.turnStep === null) {
+    throw new DomainError('CAMBIO_NOT_AVAILABLE', 'Cambio requires a turn in progress.');
+  }
+  if (state.turn !== id) throw new DomainError('NOT_YOUR_TURN', 'It is not your turn.');
+  if (state.pendingMatch && state.pendingMatch.matcherPlayerId !== id) {
+    throw new DomainError('MATCH_RESOLVING', 'Wait for the other player to give a card.');
+  }
+  state.cambioCalledBy = id;
+  player.calledCambio = true;
+}
 
 /** Only a discard pickup with no replacement target resolves during the draw.
  * @param {GameState} state @param {string} id @param {unknown} payload

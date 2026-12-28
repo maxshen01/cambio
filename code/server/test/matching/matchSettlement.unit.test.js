@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { attemptMatch, chooseCardToGive } from '../../src/game/matchSettlement.js';
-import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
+import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
 import { usePower, skipPower, choosePowerTargets, choosePowerSwap, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { activeGame, allCards, rejectsUnchanged } from '../helpers/activeGame.js';
 
@@ -41,6 +41,34 @@ function startGift(state = fixture()) {
   assert.deepEqual(state.pendingMatch, { matcherPlayerId: 'p2', recipientPlayerId: 'p3', stage: 'awaitingGift' });
   return { state, result, removed };
 }
+
+test('the turn holder can call while giving a card, but must settle before drawing', () => {
+  const state = fixture();
+  state.turn = 'p2';
+  startGift(state);
+  const expected = structuredClone(state);
+  expected.cambioCalledBy = 'p2';
+  expected.players[1].calledCambio = true;
+  callCambio(state, 'p2');
+  assert.deepEqual(state, expected);
+  rejectsUnchanged(state, () => drawCard(state, 'p2', { source: 'deck' }), 'MATCH_RESOLVING');
+  const result = chooseCardToGive(state, 'p2', target('p2'));
+  assert.equal(result.kind, 'settled');
+  assert.equal(result.penalty.target.playerId, 'p3');
+  assert.equal(state.pendingMatch, null);
+  drawCard(state, 'p2', { source: 'deck' });
+  assert.equal(state.cambioCalledBy, 'p2');
+  assert.equal(state.players[1].calledCambio, true);
+});
+
+test('an off-turn giver cannot call and the turn holder must wait for their gift', () => {
+  const { state } = startGift();
+  rejectsUnchanged(state, () => callCambio(state, 'p2'), 'NOT_YOUR_TURN');
+  rejectsUnchanged(state, () => callCambio(state, 'p1'), 'MATCH_RESOLVING');
+  chooseCardToGive(state, 'p2', target('p2'));
+  callCambio(state, 'p1');
+  assert.equal(state.cambioCalledBy, 'p1');
+});
 
 test('opponent win requires a gift, then adds gift before penalty into current vacancies without advancing', () => {
   const state = fixture();

@@ -34,7 +34,7 @@ Only the user sees peeked faces. Other players see outlined backs. Clicking a re
 
 Each player gets one accepted attempt per new turn discard, even when successive discards look identical. Anyone without a held draw may attempt a match unless a power is resolving. An exposed older discard consumes an attempt without a penalty or win. Otherwise, the first printed-rank match moves the flipped card onto the pile. Later correct flips have no effect. Wrong guesses give the matcher a facedown penalty. [Match results](code/server/src/game/matching.js) preserve the turn and any held draw.
 
-Matching an opponent's card requires giving them one of your hand cards followed by a penalty. With an empty hand, only the penalty applies. [Gift settlement](code/server/src/game/matchSettlement.js) pauses turn actions while other players may still match. Gift and penalty faces stay hidden. Additions fill the lowest vacancy first. The eighth card triggers a private warning. Overflow disconnects the affected player, and an unavailable mandatory penalty aborts the game.
+Matching an opponent's card requires giving them one of your hand cards followed by a penalty. With an empty hand, only the penalty applies. [Gift settlement](code/server/src/game/matchSettlement.js) pauses drawing and card resolution while other players may still match. Gift and penalty faces stay hidden. Additions fill the lowest vacancy first. The eighth card triggers a private warning. Overflow disconnects the affected player, and an unavailable mandatory penalty aborts the game.
 
 The board briefly shows the flip and identifies the matcher. [Advice](code/client/src/advice/adviceDefinitions.js) prioritizes mandatory gifts over power instructions and errors over warnings and local match feedback. The board supports keyboard selection, reduced motion and artwork retries.
 
@@ -48,7 +48,7 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 
 ## Known limitations and unimplemented features
 
-- Play has no normal ending yet. Calling Cambio, final rounds, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
+- Play has no normal ending yet. The [server declaration rules](code/server/src/game/turns/actions.js) allow the turn holder to call Cambio while choosing their own gift, but block calls during another player’s gift. [Unit tests](code/server/test/turns/callCambio.unit.test.js) cover declaration eligibility and [settlement tests](code/server/test/matching/matchSettlement.unit.test.js) cover both gift cases. Players cannot call Cambio from the board yet. Socket handling, final rounds, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
 
