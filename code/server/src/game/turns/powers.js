@@ -2,6 +2,7 @@
 import { powerDefinitions } from '../../../../shared/powerDefinitions.js';
 import { DomainError } from '../domainError.js';
 import { requireTurnPlayer, finishTurn } from './lifecycle.js';
+import { isLiveGame } from '../recovery.js';
 /**
  * @typedef {import('../types.js').GameState} GameState
  * @typedef {import('../types.js').PowerStage} PowerStage
@@ -16,7 +17,7 @@ import { requireTurnPlayer, finishTurn } from './lifecycle.js';
 function requireHeldPower(state, id) {
   const player = requireTurnPlayer(state, id);
   const card = player.drawnCard;
-  if (state.phase !== 'active' || player.drawnFrom !== 'deck' || !card?.power) {
+  if (!isLiveGame(state) || player.drawnFrom !== 'deck' || !card?.power) {
     throw new DomainError('POWER_NOT_AVAILABLE', 'This power action is not available right now.');
   }
   return { player, card, power: card.power, definition: powerDefinitions[card.power] };

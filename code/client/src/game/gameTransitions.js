@@ -2,6 +2,7 @@
 import { clearedPowerState } from './powerTransitions.js';
 import { getPowerDefinition } from './powerPolicy.js';
 import { clearedMatchingState, withoutSlotFlips } from './matchTransitions.js';
+import { isPlayingStage } from './gameSelectors.js';
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {import('../../../shared/protocol.js').CardView} CardView */
 /** @typedef {import('../../../shared/protocol.js').PlayerSummary} PlayerSummary */
@@ -77,10 +78,11 @@ export function confirmReadiness(state, playerId, isReady) {
  */
 export function beginTurn(state, playerId) {
   if (state.connection !== 'connected' || !state.identity || state.stage === 'lobby'
+    || playerId === state.cambioCalledBy || (state.stage === 'finalRound' && state.turnPlayerId === null)
     || !state.players.some(player => player.playerId === playerId)) return state;
   return {
     ...state,
-    stage: 'active',
+    stage: state.cambioCalledBy === null ? 'active' : 'finalRound',
     awaitingExposedTop: false,
     ...clearedPowerState(),
     turnPlayerId: playerId,
@@ -98,7 +100,7 @@ export function beginTurn(state, playerId) {
  * @returns {GameClientState}
  */
 export function receiveDrawnCard(state, card) {
-  if (state.connection !== 'connected' || state.stage !== 'active' || card.playerId !== state.turnPlayerId
+  if (state.connection !== 'connected' || !isPlayingStage(state) || card.playerId !== state.turnPlayerId
     || state.resolvingPower || state.powerPrompt) return state;
   if (card.placedHandSlotId !== undefined) {
     const target = { playerId: card.playerId, handSlotId: card.placedHandSlotId };
@@ -129,13 +131,13 @@ export function receiveDrawnCard(state, card) {
   };
 }
 
-/** An exposed-top update preserves a discard draw; completed resolutions await turnChanged.
+/** An exposed-top update preserves a discard draw; completed resolutions await the next turn or grace.
  * @param {GameClientState} state
  * @param {DiscardView | null} top
  * @returns {GameClientState}
  */
 export function resolveDiscard(state, top) {
-  if (state.connection !== 'connected' || state.stage !== 'active') return state;
+  if (state.connection !== 'connected' || !isPlayingStage(state) || state.turnPlayerId === null) return state;
   if (state.drawnCard?.source === 'discard' || state.awaitingExposedTop) {
     return { ...state, awaitingExposedTop: false, discardTop: top ? { cardId: top.cardId } : null };
   }
@@ -159,7 +161,7 @@ export function resolveDiscard(state, top) {
  * @returns {GameClientState}
  */
 export function resolveSwap(state, notice) {
-  if (state.connection !== 'connected' || state.stage !== 'active') return state;
+  if (state.connection !== 'connected' || !isPlayingStage(state) || state.turnPlayerId === null) return state;
   if (notice.kind === 'power') {
     if (!state.resolvingPower || !state.drawnCard?.faceUp || state.awaitingTurn) return state;
     const targets = [notice.first, notice.second];

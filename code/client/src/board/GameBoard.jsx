@@ -52,7 +52,7 @@ export function GameBoard(props) {
   useCardMovements(board, movement, pilesReady, movement?.kind === 'powerSwap' && !drawnCard);
   const drawer = players.find(player => player.playerId === drawnCard?.playerId);
   return (
-    <section ref={board} className="setup-board" aria-label={turnPlayerId ? 'Playing board' : 'Memorization board'} aria-busy={loading}>
+    <section ref={board} className="setup-board" aria-label={view.isPlaying ? 'Playing board' : 'Memorization board'} aria-busy={loading}>
       {loading && <div className="setup-artwork-status">
         {(artwork.failed || discardArtwork.failed || peekArtwork.failed || matchArtwork.failed) ? <>
           <p role="alert">Card images could not be loaded. Please try again.</p>
@@ -61,7 +61,7 @@ export function GameBoard(props) {
       </div>}
       <ol className="setup-players" aria-label="Players and hands">
         {players.map(player => (
-          <PlayerHand key={player.playerId} player={player}
+          <PlayerHand key={player.playerId} player={player} showReadiness={!view.isPlaying}
             position={getSeatPosition(player.seatId, identity.seatId)} turnPlayerId={turnPlayerId}
             slotFor={slotFor} descriptionId={descriptionId} flipped={matchFeedback?.result.whoFlipped === player.playerId} />
         ))}
@@ -71,7 +71,7 @@ export function GameBoard(props) {
         canUsePower={canUsePower} onUsePower={actions.usePower}
         drawerName={drawer?.displayName} canDraw={canDraw} canDrawDiscard={canDrawDiscard} canDiscardDrawn={canDiscardDrawn}
         onDraw={actions.drawFromDeck} onDrawDiscard={actions.drawFromDiscard} onDiscard={actions.discardDrawnCard} />
-      {turnPlayerId && <BoardAdvice descriptionId={descriptionId} context={{
+      {view.isPlaying && <BoardAdvice descriptionId={descriptionId} context={{
         playerId: identity.playerId, prompt: prompt?.stage === 'viewingPeek' && !canFinishPowerPeek ? null : prompt,
         error: view.error, warning: view.handLimitWarning, feedback: matchFeedback,
         gift: giftPrompt ? 'awaitingGift' : awaitingGiftPenalty ? 'awaitingPenalty' : null,

@@ -14,7 +14,7 @@ Follow the closest existing feature when extending the client. See
 - `gameTransitions.js` handles setup, ordinary turns and round resets.
   `powerTransitions.js` handles power stages and private peeks.
   `matchTransitions.js` handles flips, results, gifts and penalties.
-  `cambioTransitions.js` handles Cambio declarations.
+  `cambioTransitions.js` handles Cambio declarations and entry into final grace.
   `commandTransitions.js` applies acknowledgements, rejections and timeouts.
   Group related transitions in the same module.
 

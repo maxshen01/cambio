@@ -30,6 +30,7 @@ export function createGameEventHandlers(sub) {
 
     turnChanged: notice => onTurn(sub, notice),
     cambioCalled: notice => onCambioCalled(sub, notice),
+    finalMatchGraceStarted: () => onFinalMatchGraceStarted(sub),
     cardDrawn: card => onDrawn(sub, card),
     discardPileUpdated: notice => onPile(sub, notice),
     cardSwapped: notice => onSwapped(sub, notice),
@@ -154,6 +155,13 @@ function onCambioCalled(sub, { playerId }) {
   if (!isCurrent(sub)) return;
   sub.dispatch({ type: 'cambioCalled', playerId });
   logClientEvent('cambioCalled', 'received');
+}
+
+/** @param {Subscription} sub */
+function onFinalMatchGraceStarted(sub) {
+  if (!isCurrent(sub)) return;
+  sub.dispatch({ type: 'finalMatchGraceStarted' });
+  logClientEvent('finalMatchGraceStarted', 'received');
 }
 
 /** @param {Subscription} sub

@@ -38,9 +38,11 @@ Matching an opponent's card requires giving them one of your hand cards followed
 
 The board briefly shows the flip and identifies the matcher. [Advice](code/client/src/advice/adviceDefinitions.js) prioritizes mandatory gifts over power instructions and errors over warnings and local match feedback. The board supports keyboard selection, reduced motion and artwork retries.
 
-## Calling Cambio
+## Calling Cambio and final turns
 
 The current player can **Call Cambio** once per round before drawing, while holding a card, during a power or while choosing their own mandatory gift. Another player's pending gift blocks the call. All four boards announce the caller by name. Calling preserves the turn, private peeks, selected targets and match allowances. The giver still has to give a card and the recipient gets the automatic penalty before drawing resumes.
+
+The caller finishes their current turn. Each other player then takes [one final turn clockwise](code/server/src/game/turns/lifecycle.js), with ordinary draws, replacements, powers, matching and gifts. When play would return to the caller, the server clears the turn, sets a one-second deadline and sends `finalMatchGraceStarted` instead of another turn notice. All boards remove the turn indicator and keep hands concealed.
 
 ## Recovery and connection handling
 
@@ -52,7 +54,9 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 
 ## Known limitations and unimplemented features
 
-- Ordinary clockwise play continues after a declaration. Final turns, caller protection, the final matching window, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
+- The board heading temporarily announces who called Cambio. The final presentation is undecided.
+- Power swaps can still target the caller during final turns. The final matching window is announced to clients, but the server and board currently block new matches as soon as the last turn ends. Play stays locked without scoring or results.
+- There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
 
@@ -64,7 +68,8 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [four self-matches and empty-hand pickup](code/client/test/matching/matchTurns.integration.test.jsx) |
 | IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [queen and king peeks, delayed acknowledgements and fresh swaps](code/client/test/powers/peekSwap.integration.test.jsx) |
 | IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [immediate and delayed wins through gift settlement](code/client/test/matching/delayedResult.integration.test.jsx), [competing matches and rejection recovery](code/client/test/matching/matchTurns.integration.test.jsx) |
-| IT-10 — Declaration only | [Eligibility](code/server/test/turns/callCambio.unit.test.js), [gift settlement](code/server/test/matching/matchSettlement.unit.test.js), [socket visibility](code/server/test/turns/callCambio.integration.test.js), [command recovery](code/client/test/turns/callCambio.component.test.jsx), [four boards during a swap or gift](code/client/test/turns/callCambio.integration.test.jsx) |
+| IT-10 — Declaration | [Eligibility](code/server/test/turns/callCambio.unit.test.js), [gift settlement](code/server/test/matching/matchSettlement.unit.test.js), [socket visibility](code/server/test/turns/callCambio.integration.test.js), [command recovery](code/client/test/turns/callCambio.component.test.jsx), [four boards during a swap or gift](code/client/test/turns/callCambio.integration.test.jsx) |
+| IT-10 — Through the start of grace | [All caller seats and turn endings](code/server/test/turns/finalRound.unit.test.js), [discard pickup event order](code/server/test/turns/finalRound.integration.test.js), [four boards through the last turn](code/client/test/turns/finalRound.integration.test.jsx) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 

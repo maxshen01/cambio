@@ -166,7 +166,7 @@ test('invalid gift choices reject immutably and leave mandatory settlement avail
   state.players[1].connected = false;
   rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p2')), 'NOT_IN_ROOM');
   state.players[1].connected = true;
-  for (const phase of ['lobby', 'memorization', 'roundOver', 'finalRound']) {
+  for (const phase of ['lobby', 'memorization', 'roundOver']) {
     state.phase = phase;
     rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p2')), 'GIFT_NOT_AVAILABLE');
   }

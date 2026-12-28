@@ -6,6 +6,12 @@ import { getPowerDefinition } from './powerPolicy.js';
 /** @typedef {ReturnType<typeof selectGameClient>['view']} GameView */
 /** @typedef {ReturnType<typeof selectGameClient>['permissions']} GamePermissions */
 
+/** Gameplay continues through the final turns and grace, even when nobody holds a turn.
+ * @param {GameClientState} state */
+export function isPlayingStage(state) {
+  return state.stage === 'active' || state.stage === 'finalRound';
+}
+
 /** @param {GameClientState} state */
 export function selectGameClient(state) {
   const context = selectGameContext(state);
@@ -26,7 +32,7 @@ function selectGameContext(state) {
   const allReady = state.players.filter(player => player.isReady).length === 4;
   const isPending = state.joinPending || state.readyPending || state.pendingRequest !== null;
 
-  const isPlaying = isConnected && hasJoined && state.stage === 'active';
+  const isPlaying = isConnected && hasJoined && isPlayingStage(state);
   const isMyTurn = isPlaying && state.turnPlayerId === playerId;
   const hasMyDrawnCard = isMyTurn && state.drawnCard?.playerId === playerId;
   const ownsUnresolvedTurn = isMyTurn && !isPending && !state.awaitingTurn;
@@ -34,7 +40,7 @@ function selectGameContext(state) {
 
   const localGift = state.pendingMatch?.matcherPlayerId === playerId ? state.pendingMatch : null;
   const isReplacing = hasMyDrawnCard && !state.resolvingPower;
-  const isMatching = isPlaying && Boolean(state.discardTop) && !state.resolvingPower
+  const isMatching = isPlaying && state.turnPlayerId !== null && Boolean(state.discardTop) && !state.resolvingPower
     && state.drawnCard?.playerId !== playerId;
 
   return {
@@ -52,6 +58,7 @@ function selectGameView(state, context) {
     connectionLost: state.connection === 'lost',
     localPlayer: context.localPlayer,
     joined: context.hasJoined,
+    isPlaying: context.isPlaying,
     allReady: context.allReady,
     connectionStatus: selectConnectionStatus(state, context.hasJoined),
 
@@ -148,7 +155,7 @@ function selectLobbyPermissions(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function canToggleReady(state, context) {
   if (!context.isConnected || !context.hasJoined || context.isPending) return false;
-  if (state.stage === 'active') return false;
+  if (isPlayingStage(state)) return false;
   if (!context.localPlayer?.isReady) return true;
   // Only a lobby player can undo readiness before the last confirmation.
   return state.stage === 'lobby' && !context.allReady;
@@ -178,7 +185,7 @@ function selectTurnPermissions(state, context) {
 /** Only the turn holder choosing their own gift may declare during settlement.
  * @param {GameClientState} state @param {GameContext} context */
 function selectCambioPermissions(state, context) {
-  const canCallCambio = context.ownsUnresolvedTurn && state.cambioCalledBy === null
+  const canCallCambio = state.stage === 'active' && context.ownsUnresolvedTurn && state.cambioCalledBy === null
     && (!state.pendingMatch || context.localGift?.stage === 'awaitingGift');
   return { canCallCambio };
 }

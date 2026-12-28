@@ -15,13 +15,13 @@
  * @property {Connection} connection
  * @property {Identity | null} identity
  * @property {PlayerSummary[]} players
- * @property {'lobby' | 'memorization' | 'active'} stage
+ * @property {'lobby' | 'memorization' | 'active' | 'finalRound'} stage
  * @property {string | null} turnPlayerId
  * @property {string | null} cambioCalledBy
  * @property {import('../../../shared/protocol.js').HeldCardView | null} drawnCard
  * @property {import('../../../shared/protocol.js').DiscardView | null} discardTop
  * @property {boolean} awaitingExposedTop Automatic pickup completed before its pile update.
- * @property {boolean} awaitingTurn Resolution arrived; wait for turnChanged before enabling actions.
+ * @property {boolean} awaitingTurn Resolution arrived; wait for the next turn or final grace.
  * @property {boolean} resolvingPower Public resolution interval, including before the private prompt.
  * @property {PowerPrompt | null} powerPrompt Owner-only offer before activation, then choices during resolution.
  * @property {import('../../../shared/protocol.js').CardView[]} powerPeekTargets Authorized buffer; use the selector for visibility while peek completion is pending.
@@ -49,6 +49,7 @@
  * | { type: 'dealReceived', cards: import('../../../shared/protocol.js').CardView[] }
  * | { type: 'readinessReceived', playerId: string, isReady: boolean }
  * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
+ * | { type: 'finalMatchGraceStarted' }
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }

@@ -1,6 +1,7 @@
 // Server-only match decisions; additions, gift settlement, and socket publication are separate.
 import { refillDeck } from './deck.js';
 import { DomainError } from './domainError.js';
+import { isLiveGame } from './recovery.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef */
@@ -20,7 +21,7 @@ export function resolveMatchAttempt(state, id, payload, random = Math.random) {
   const matcher = state.players.find(player => player.id === id && player.connected);
   if (!matcher) throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
   const top = state.discardPile.cards.at(-1);
-  if (state.phase !== 'active' || state.turnStep === 'resolvingPower'
+  if (!isLiveGame(state) || state.turn === null || state.turnStep === 'resolvingPower'
     || matcher.drawnCard || state.matchAttemptedBy.has(id) || !top) {
     throw new DomainError('MATCH_NOT_AVAILABLE', 'Matching is not available right now.');
   }

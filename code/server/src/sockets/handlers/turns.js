@@ -1,5 +1,6 @@
 // Adapts turns, peeks, and blind swaps to authorized views and ordered notifications.
 import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from "../../game/turns/actions.js";
+import { FINAL_MATCH_GRACE_MS } from "../../game/turns/lifecycle.js";
 import {
     usePower,
     choosePowerTargets,
@@ -74,9 +75,11 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
     /** Publish resolution immediately; animations never gate server progression. */
     function publishResolution() {
         publishDiscardPile();
-        io.to(PLAYER_ROOM).emit("turnChanged", {
-            playerId: /** @type {string} */ (state.turn),
-        });
+        if (state.turn === null) {
+            io.to(PLAYER_ROOM).emit("finalMatchGraceStarted", { durationMs: FINAL_MATCH_GRACE_MS });
+        } else {
+            io.to(PLAYER_ROOM).emit("turnChanged", { playerId: state.turn });
+        }
     }
     socket.on("discardDrawnCard", (payload, ack) =>
         command("discardDrawnCard", ack, () => {

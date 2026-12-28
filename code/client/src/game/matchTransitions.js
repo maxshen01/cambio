@@ -1,5 +1,6 @@
 // Temporary match reveals and public settlement stay separate from baseline hand visibility.
 import { sameSlot } from './powerPolicy.js';
+import { isPlayingStage } from './gameSelectors.js';
 /** @typedef {import('./gameClientState.js').GameClientState} State */
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} Ref */
 
@@ -12,7 +13,7 @@ export function clearedMatchingState() {
 
 /** @param {State} state */
 function live(state) {
-  return state.connection === 'connected' && state.stage === 'active' && Boolean(state.identity)
+  return state.connection === 'connected' && isPlayingStage(state) && Boolean(state.identity)
     && state.players.some(player => player.playerId === state.identity?.playerId);
 }
 

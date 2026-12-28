@@ -1,5 +1,6 @@
 // Power display stages and private peek buffers; baseline hand cards remain unchanged.
 import { getPowerDefinition, isValidPowerSelection, sameSlot } from './powerPolicy.js';
+import { isPlayingStage } from './gameSelectors.js';
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 
 /** Fresh fields erase every retained peek identity when resolution ends or a round resets. */
@@ -12,7 +13,7 @@ export function clearedPowerState() {
  * @param {GameClientState} state
  */
 function hasPendingDeckCard(state) {
-  return state.connection === 'connected' && state.stage === 'active' && Boolean(state.identity)
+  return state.connection === 'connected' && isPlayingStage(state) && Boolean(state.identity)
     && state.players.some(player => player.playerId === state.identity?.playerId)
     && !state.awaitingTurn && state.drawnCard?.source === 'deck'
     && state.drawnCard.playerId === state.turnPlayerId

@@ -25,7 +25,7 @@ export function App({ socket }) {
         <h1 className="lobby__title" aria-live="polite">
           {view.callerName ? `${view.callerName} called Cambio` : title}
         </h1>
-        {!showJoinDialog && stage !== 'active' && error && <p className="lobby__error" role="alert">{error.message}</p>}
+        {!showJoinDialog && !view.isPlaying && error && <p className="lobby__error" role="alert">{error.message}</p>}
         {stage !== 'lobby' && identity ? (
           <GameBoard identity={identity} view={view} permissions={permissions} actions={actions} />
         ) : <LobbyScreen players={players} localSeatId={identity?.seatId}

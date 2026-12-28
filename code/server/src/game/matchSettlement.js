@@ -2,6 +2,7 @@
 import { resolveMatchAttempt } from './matching.js';
 import { addPenaltyCard, giveCardWithPenalty } from './handAdditions.js';
 import { DomainError } from './domainError.js';
+import { isLiveGame } from './recovery.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
 /** @typedef {import('./types.js').Player} Player */
@@ -63,7 +64,7 @@ export function chooseCardToGive(state, id, payload, random = Math.random) {
   const giver = state.players.find(player => player.id === id && player.connected);
   if (!giver) throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
   const pending = state.pendingMatch;
-  if (state.phase !== 'active' || pending?.stage !== 'awaitingGift' || pending.matcherPlayerId !== id) {
+  if (!isLiveGame(state) || pending?.stage !== 'awaitingGift' || pending.matcherPlayerId !== id) {
     throw new DomainError('GIFT_NOT_AVAILABLE', 'You have no gift to choose right now.');
   }
   const slot = giftSlot(giver, payload);

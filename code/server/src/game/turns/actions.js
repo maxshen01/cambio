@@ -2,6 +2,7 @@
 import { requireTurnPlayer, finishTurn, advanceTurn } from './lifecycle.js';
 import { addToHand } from '../handAdditions.js';
 import { DomainError } from '../domainError.js';
+import { isLiveGame } from '../recovery.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
 
@@ -36,7 +37,7 @@ export function drawCard(state, id, payload, random = Math.random) {
     || (payload.source !== 'deck' && payload.source !== 'discard')) {
     throw new DomainError('INVALID_DRAW_SOURCE', 'Choose the deck or discard pile to draw a card.');
   }
-  if (state.phase !== 'active' || state.turnStep !== 'awaitingDraw' || state.pendingPower
+  if (!isLiveGame(state) || state.turnStep !== 'awaitingDraw' || state.pendingPower
     || state.players.some(player => player.drawnCard)) {
     throw new DomainError('DRAW_NOT_AVAILABLE', 'Drawing is not available right now.');
   }
@@ -64,7 +65,7 @@ export function drawCard(state, id, payload, random = Math.random) {
  */
 function requireResolutionPlayer(state, id) {
   const player = requireTurnPlayer(state, id);
-  if (state.phase !== 'active' || state.turnStep !== 'awaitingDrawnCardResolution' || state.pendingPower) {
+  if (!isLiveGame(state) || state.turnStep !== 'awaitingDrawnCardResolution' || state.pendingPower) {
     throw new DomainError('RESOLUTION_NOT_AVAILABLE', 'Card resolution is not available right now.');
   }
   if (!player.drawnCard) throw new DomainError('NO_DRAWN_CARD', 'You have no drawn card.');

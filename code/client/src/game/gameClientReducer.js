@@ -1,6 +1,6 @@
 // Applies internal actions to one consistent view; network effects live in the hooks.
 import { acknowledgeCommand, acknowledgeJoin, rejectCommand, timeOutCommand } from './commandTransitions.js';
-import { receiveCambioCalled } from './cambioTransitions.js';
+import { receiveCambioCalled, startFinalMatchGrace } from './cambioTransitions.js';
 import {
   applyDeal, beginTurn, clearDisconnectedSession, confirmReadiness,
   receiveDrawnCard, resolveDiscard, resolveSwap, returnToLobby,
@@ -67,6 +67,8 @@ export function gameClientReducer(state, action) {
       return beginTurn(state, action.playerId);
     case 'cambioCalled':
       return receiveCambioCalled(state, action.playerId);
+    case 'finalMatchGraceStarted':
+      return startFinalMatchGrace(state);
     case 'drawnCardReceived':
       return receiveDrawnCard(state, action.card);
     case 'discardPileReceived':
