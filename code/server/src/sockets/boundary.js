@@ -13,7 +13,7 @@ import { abortGame } from './abort.js';
  */
 export function createGameBoundary(io, gameState) {
   let recovering = false;
-  return (socket, event, action) => {
+  return (socket, event, action, reject) => {
     if (recovering) return;
     const wasLive = isLiveGame(gameState);
     // A live departure and its abort form one cleanup operation.
@@ -21,8 +21,9 @@ export function createGameBoundary(io, gameState) {
     try {
       action();
     } catch (error) {
-      if (error instanceof DomainError) {
-        socket.emit('error', { code: error.code, message: error.message });
+      if (error instanceof DomainError && reject) {
+        const failure = { code: error.code, message: error.message };
+        reject(failure);
         logSocket('warn', socket.id, event, 'rejected', { code: error.code });
         return;
       }
@@ -46,4 +47,35 @@ export function createGameBoundary(io, gameState) {
       recovering = false;
     }
   };
+}
+
+/** Only execute commands that can receive their own result. Actions publish their
+ * events before returning success, or return null when recovery replaces completion.
+ * @param {import('./types.js').GameBoundary} run
+ * @param {import('./types.js').GameSocket} socket
+ */
+export function createCommandBoundary(run, socket) {
+  /**
+   * @template {{ ok: true }} Success
+   * @param {keyof import('../../../shared/protocol.js').ClientEvents} event
+   * @param {(result: Success | import('../../../shared/protocol.js').CommandRejection) => void} ack
+   * @param {() => Success | null} action
+   */
+  return function command(event, ack, action) {
+    if (typeof ack !== 'function') {
+      logSocket('warn', socket.id, event, 'missingAcknowledgement');
+      return;
+    }
+    run(socket, event, () => {
+      const result = action();
+      if (result && socket.connected) ack(result);
+    }, error => ack({ ok: false, error }));
+  };
+}
+
+/** Validate commands with no fields before their domain actions run. @param {unknown} payload */
+export function requireEmptyPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).length) {
+    throw new DomainError('INVALID_GAMEPLAY_PAYLOAD', 'This command requires an empty object.');
+  }
 }

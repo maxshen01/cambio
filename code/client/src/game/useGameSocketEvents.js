@@ -1,7 +1,10 @@
-// Owns the socket subscription lifetime and translates server events into state actions.
+// Own one set of listeners and timers for the lifetime of each socket subscription.
 import { useEffect } from 'react';
-import { logClientEvent } from '../socket/log.js';
-import { clearActionRequests } from './sessionControl.js';
+import { cancelAcknowledgement } from './sessionControl.js';
+import { clearMatchTimers, createGameEventHandlers } from './gameEventHandlers.js';
+
+/** @typedef {import('./sessionControl.js').GameSocket} GameSocket */
+/** @typedef {import('./gameEventHandlers.js').Subscription} Subscription */
 
 /** Subscribe once per socket; cleanup invalidates callbacks without closing the tab's socket.
  * @param {import('./sessionControl.js').GameSocket} socket
@@ -10,175 +13,68 @@ import { clearActionRequests } from './sessionControl.js';
  */
 export function useGameSocketEvents(socket, dispatch, session) {
   useEffect(() => {
-    const guard = session.current;
-    guard.active = true;
-    guard.socket = socket;
-    const generation = ++guard.generation;
-    const valid = () => guard.active && !guard.lost && guard.generation === generation;
-    function onConnect() {
-      if (!valid()) return;
-      guard.connecting = false;
-      dispatch({ type: 'connectionEstablished' });
-      logClientEvent('connect', 'connected');
-    }
-    function onConnectError() {
-      if (!valid()) return;
-      guard.connecting = false;
-      clearActionRequests(guard);
-      dispatch({ type: 'connectionFailed' });
-      logClientEvent('connect_error', 'failed');
-    }
-    function onDisconnect() {
-      if (!valid()) return;
-      guard.lost = true;
-      ++guard.generation;
-      guard.connecting = false;
-      clearActionRequests(guard);
-      dispatch({ type: 'connectionLost' });
-      logClientEvent('disconnect', 'lost');
-    }
-    /** @param {import('../../../shared/protocol.js').LobbyView} lobby */
-    function onPlayers(lobby) {
-      if (!valid()) return;
-      dispatch({ type: 'playersReceived', players: lobby.players });
-      logClientEvent('lobby', 'received', { playerCount: lobby.players.length });
-    }
-    /** Departure updates connections during play and cancels setup before play.
-     * @param {import('../../../shared/protocol.js').LobbyView} lobby */
-    function onDeparture(lobby) {
-      if (!valid()) return;
-      clearActionRequests(guard);
-      dispatch({ type: 'playerDepartureReceived', players: lobby.players });
-      logClientEvent('playerDisconnected', 'received', { playerCount: lobby.players.length });
-    }
-    /** @param {import('../../../shared/protocol.js').GameAborted} notice */
-    function onAbort(notice) {
-      if (!valid()) return;
-      clearActionRequests(guard);
-      dispatch({ type: 'gameAborted', notice });
-      logClientEvent('gameAborted', 'received', { reason: notice.reason });
-    }
-    /** @param {import('../../../shared/protocol.js').DealComplete} deal */
-    function onDeal(deal) {
-      if (!valid()) return;
-      clearActionRequests(guard);
-      dispatch({ type: 'dealReceived', cards: deal.cards });
-      logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
-    }
-    /** @param {string} playerId @param {boolean} isReady */
-    function onMark(playerId, isReady) {
-      if (!valid()) return;
-      if (guard.readyPlayerId === playerId) guard.readyPlayerId = null;
-      dispatch({ type: 'readinessReceived', playerId, isReady });
-      logClientEvent(isReady ? 'playerReady' : 'playerUnready', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').ReadyNotice} notice */
-    const onReady = ({ playerId }) => onMark(playerId, true);
-    /** @param {import('../../../shared/protocol.js').ReadyNotice} notice */
-    const onUnready = ({ playerId }) => onMark(playerId, false);
-    /** @param {import('../../../shared/protocol.js').TurnChanged} notice */
-    function onTurn({ playerId }) {
-      if (!valid()) return;
-      guard.readyPlayerId = null;
-      guard.turnPending = false;
-      dispatch({ type: 'turnChanged', playerId });
-      logClientEvent('turnChanged', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').CardDrawnNotice} card */
-    function onDrawn(card) {
-      if (!valid()) return;
-      guard.turnPending = false;
-      dispatch({ type: 'drawnCardReceived', card });
-      logClientEvent('cardDrawn', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').DiscardPileUpdated} notice */
-    function onPile({ top }) {
-      if (!valid()) return;
-      dispatch({ type: 'discardPileReceived', top });
-      logClientEvent('discardPileUpdated', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').CardSwapNotice} notice */
-    function onSwapped(notice) {
-      if (!valid()) return;
-      dispatch({ type: 'cardSwapReceived', notice });
-      logClientEvent('cardSwapped', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerResolutionStarted} notice */
-    function onPowerStarted(notice) {
-      if (!valid()) return;
-      dispatch({ type: 'powerResolutionStarted', notice });
-      logClientEvent('powerResolutionStarted', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerAvailable} notice */
-    function onPowerAvailable(notice) {
-      if (!valid()) return;
-      dispatch({ type: 'powerAvailable', notice });
-      logClientEvent('powerAvailable', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerCardRevealed} card */
-    function onPowerRevealed(card) {
-      if (!valid()) return;
-      dispatch({ type: 'powerCardRevealed', card });
-      logClientEvent('powerCardRevealed', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').PowerPeekResult} notice */
-    function onPowerPeek(notice) {
-      if (!valid()) return;
-      dispatch({ type: 'powerPeekResult', notice });
-      logClientEvent('powerPeekResult', 'received');
-    }
-    /** @param {import('../../../shared/protocol.js').LobbyError} error */
-    function onError(error) {
-      if (!valid()) return;
-      clearActionRequests(guard);
-      dispatch({ type: 'serverErrorReceived', error });
-      logClientEvent('error', 'received', { code: error.code });
-    }
-    socket.on('connect', onConnect);
-    socket.on('connect_error', onConnectError);
-    socket.on('disconnect', onDisconnect);
-    socket.on('playerJoined', onPlayers);
-    socket.on('playerDisconnected', onDeparture);
-    socket.on('gameAborted', onAbort);
-    socket.on('dealComplete', onDeal);
-    socket.on('turnChanged', onTurn);
-    socket.on('cardDrawn', onDrawn);
-    socket.on('discardPileUpdated', onPile);
-    socket.on('cardSwapped', onSwapped);
-    socket.on('powerResolutionStarted', onPowerStarted);
-    socket.on('powerAvailable', onPowerAvailable);
-    socket.on('powerCardRevealed', onPowerRevealed);
-    socket.on('powerPeekResult', onPowerPeek);
-    socket.on('playerReady', onReady);
-    socket.on('playerUnready', onUnready);
-    socket.on('error', onError);
-    if (socket.connected) onConnect();
-    else if (!guard.lost && !guard.connecting) {
-      guard.connecting = true;
-      socket.connect();
-    }
+    const subscription = initializeSubscription(socket, dispatch, session.current);
+    const handlers = createGameEventHandlers(subscription);
+    const unsubscribe = registerListeners(socket, handlers);
+    connectSocket(socket, subscription.guard, handlers.connect);
+
     return () => {
-      guard.active = false;
-      guard.socket = null;
-      ++guard.generation;
-      socket.off('connect', onConnect);
-      socket.off('connect_error', onConnectError);
-      socket.off('disconnect', onDisconnect);
-      socket.off('playerJoined', onPlayers);
-      socket.off('playerDisconnected', onDeparture);
-      socket.off('gameAborted', onAbort);
-      socket.off('dealComplete', onDeal);
-      socket.off('turnChanged', onTurn);
-      socket.off('cardDrawn', onDrawn);
-      socket.off('discardPileUpdated', onPile);
-      socket.off('cardSwapped', onSwapped);
-      socket.off('powerResolutionStarted', onPowerStarted);
-      socket.off('powerAvailable', onPowerAvailable);
-      socket.off('powerCardRevealed', onPowerRevealed);
-      socket.off('powerPeekResult', onPowerPeek);
-      socket.off('playerReady', onReady);
-      socket.off('playerUnready', onUnready);
-      socket.off('error', onError);
+      cleanupSubscription(subscription);
+      unsubscribe();
     };
   }, [socket, dispatch, session]);
+}
+
+/** @param {GameSocket} socket
+ * @param {Subscription['dispatch']} dispatch
+ * @param {Subscription['guard']} guard
+ * @returns {Subscription}
+ */
+function initializeSubscription(socket, dispatch, guard) {
+  if (guard.socket && guard.socket !== socket) {
+    guard.lost = false;
+    guard.connecting = false;
+    dispatch({ type: 'sessionReplaced', connected: socket.connected });
+  }
+  guard.active = true;
+  guard.socket = socket;
+  return { guard, dispatch, generation: ++guard.generation, matchTimers: new Map() };
+}
+
+/** Retain the exact callbacks passed to Socket.IO for removal on cleanup.
+ * @param {GameSocket} socket
+ * @param {ReturnType<typeof createGameEventHandlers>} handlers
+ */
+function registerListeners(socket, handlers) {
+  const events = /** @type {(keyof typeof handlers)[]} */ (Object.keys(handlers));
+  for (const event of events) socket.on(event, handlers[event]);
+  return () => {
+    for (const event of events) socket.off(event, handlers[event]);
+  };
+}
+
+/** @param {GameSocket} socket
+ * @param {Subscription['guard']} guard
+ * @param {() => void} onConnect
+ */
+function connectSocket(socket, guard, onConnect) {
+  if (socket.connected) onConnect();
+  else if (!guard.lost && !guard.connecting) {
+    guard.connecting = true;
+    socket.connect();
+  }
+}
+
+/** @param {Subscription} subscription */
+function cleanupSubscription(subscription) {
+  const { guard, dispatch } = subscription;
+  guard.active = false;
+  clearMatchTimers(subscription);
+  cancelAcknowledgement(guard);
+  const { state } = guard;
+  if (state.matchFlips.length || state.pendingMatch || state.pendingRequest
+    || state.matchFeedback || state.handLimitWarning || state.matchAttempted) {
+    dispatch({ type: 'matchingSessionEnded' });
+  }
+  ++guard.generation;
 }

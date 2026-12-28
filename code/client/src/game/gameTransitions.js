@@ -1,5 +1,7 @@
 // Pure, atomic transitions for the server-confirmed client view.
 import { clearedPowerState } from './powerTransitions.js';
+import { getPowerDefinition } from './powerPolicy.js';
+import { clearedMatchingState, withoutSlotFlips } from './matchTransitions.js';
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {import('../../../shared/protocol.js').CardView} CardView */
 /** @typedef {import('../../../shared/protocol.js').PlayerSummary} PlayerSummary */
@@ -30,6 +32,8 @@ export function applyDeal(state, cards) {
   return {
     ...state,
     stage: 'memorization',
+    awaitingExposedTop: false,
+    ...clearedMatchingState(),
     ...clearedPowerState(),
     players: state.players.map(player => ({ ...player, isReady: false })),
     cards: cards.map(card => ({ ...card })),
@@ -37,8 +41,7 @@ export function applyDeal(state, cards) {
     drawnCard: null,
     discardTop: null,
     joinPending: false,
-    readyPending: false,
-    turnPending: false,
+    pendingRequest: null,
     awaitingTurn: false,
     movement: null,
     error: null,
@@ -60,7 +63,6 @@ export function confirmReadiness(state, playerId, isReady) {
     ...state,
     players: state.players.map(player => player.playerId === playerId
       ? { ...player, isReady } : player),
-    readyPending: isLocalPlayer ? false : state.readyPending,
     cards: hideOpeningFaces
       ? state.cards.map(card => card.playerId === playerId ? hideHandCard(card) : card)
       : state.cards,
@@ -78,33 +80,47 @@ export function beginTurn(state, playerId) {
   return {
     ...state,
     stage: 'active',
+    awaitingExposedTop: false,
     ...clearedPowerState(),
     turnPlayerId: playerId,
     cards: hideHandCards(state.cards),
     drawnCard: null,
-    readyPending: false,
-    turnPending: false,
     awaitingTurn: false,
     movement: state.movement?.kind === 'draw' ? null : state.movement,
     error: null,
   };
 }
 
-/** Honor the server's visibility and retain its source with the pending card.
+/** Apply the held card and private offer together so a powered draw never enables direct discard.
  * @param {GameClientState} state
  * @param {CardDrawnNotice} card
  * @returns {GameClientState}
  */
 export function receiveDrawnCard(state, card) {
   if (state.connection !== 'connected' || state.stage !== 'active' || card.playerId !== state.turnPlayerId
-    || state.resolvingPower) return state;
+    || state.resolvingPower || state.powerPrompt) return state;
+  if (card.placedHandSlotId !== undefined) {
+    const target = { playerId: card.playerId, handSlotId: card.placedHandSlotId };
+    return {
+      ...state,
+      cards: [...state.cards, { ...target, faceUp: false }],
+      matchFlips: withoutSlotFlips(state, [target]),
+      drawnCard: null,
+      awaitingTurn: true,
+      awaitingExposedTop: true,
+      movement: null,
+      error: null,
+    };
+  }
   const drawnCard = card.faceUp
     ? { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (true), cardId: card.cardId }
     : { playerId: card.playerId, source: card.source, faceUp: /** @type {const} */ (false) };
+  const power = card.source === 'deck' && card.faceUp && card.playerId === state.identity?.playerId
+    ? card.availablePower : null;
   return {
     ...state,
     drawnCard,
-    turnPending: false,
+    powerPrompt: power && getPowerDefinition(power) ? { power, stage: 'awaitingChoice' } : null,
     awaitingTurn: false,
     error: null,
     movementId: state.movementId + 1,
@@ -119,12 +135,13 @@ export function receiveDrawnCard(state, card) {
  */
 export function resolveDiscard(state, top) {
   if (state.connection !== 'connected' || state.stage !== 'active') return state;
-  if (state.drawnCard?.source === 'discard') {
-    return { ...state, discardTop: top ? { cardId: top.cardId } : null };
+  if (state.drawnCard?.source === 'discard' || state.awaitingExposedTop) {
+    return { ...state, awaitingExposedTop: false, discardTop: top ? { cardId: top.cardId } : null };
   }
   return {
     ...state,
     discardTop: top ? { cardId: top.cardId } : null,
+    matchAttempted: top ? false : state.matchAttempted,
     ...clearedPowerState(),
     drawnCard: null,
     awaitingTurn: true,
@@ -149,11 +166,12 @@ export function resolveSwap(state, notice) {
       !state.cards.some(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId))) return state;
     return {
       ...state,
-      powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null,
+      powerPrompt: null, powerPeekTargets: [],
       // Keep the held power and public resolution block until discardPileUpdated.
-      turnPending: true, awaitingTurn: true,
+      awaitingTurn: true,
       cards: state.cards.map(card => targets.some(target => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
         ? hideHandCard(card) : card),
+      matchFlips: withoutSlotFlips(state, targets),
       movementId: state.movementId + 1,
       movement: { id: state.movementId + 1, kind: 'powerSwap', first: { ...notice.first }, second: { ...notice.second } },
     };
@@ -166,6 +184,7 @@ export function resolveSwap(state, notice) {
     awaitingTurn: true,
     cards: state.cards.map(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId
       ? hideHandCard(card) : card),
+    matchFlips: withoutSlotFlips(state, [target]),
     movementId: state.movementId + 1,
     movement: { id: state.movementId + 1, kind: 'swap', target: { ...target } },
   };
@@ -181,6 +200,8 @@ export function returnToLobby(state, players) {
     ...state,
     players,
     stage: 'lobby',
+    awaitingExposedTop: false,
+    ...clearedMatchingState(),
     ...clearedPowerState(),
     cards: [],
     turnPlayerId: null,
@@ -188,7 +209,7 @@ export function returnToLobby(state, players) {
     discardTop: null,
     joinPending: false,
     readyPending: false,
-    turnPending: false,
+    pendingRequest: null,
     awaitingTurn: false,
     movement: null,
     error: null,

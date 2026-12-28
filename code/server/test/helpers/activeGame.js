@@ -12,6 +12,8 @@ export function activeGame(ids = ['p1', 'p2', 'p3', 'p4']) {
     joinPlayer(state, { id, displayName: `Player ${index + 1}` });
   });
   state.players.forEach(player => {
+    // Starting play requires all four memorization confirmations.
+    player.isReady = true;
     player.hand = [1, 2, 3, 4].map(handSlotId => ({ handSlotId, card: cards.pop() }));
   });
   Object.assign(state, { phase: 'active', turn: ids[0], turnStep: 'awaitingDraw', deck: { cards } });
@@ -31,7 +33,7 @@ export function drawnPower(rank = 7, id = 'p1', suit) {
   assert.ok(index >= 0, `Fixture card missing: rank ${rank}, suit ${suit ?? 'any'}`);
   const [card] = state.deck.cards.splice(index, 1);
   state.discardPile.cards.push(state.deck.cards.pop());
-  state.discardPile.topMatchStatus = 'matched';
+  state.discardPile.topMatchStatus = 'eligible';
   state.deck.cards.push(card);
   drawCard(state, id, { source: 'deck' });
   return state;

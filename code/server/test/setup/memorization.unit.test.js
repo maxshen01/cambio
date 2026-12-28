@@ -56,10 +56,12 @@ test('each seat can start uniformly and only after four connected confirmations'
   }
 });
 
-test('unsupported phases and incomplete opening hands reject readiness without mutation', () => {
+test('invalid rooms reject readiness and activation without changing the declared phase', () => {
   for (const change of [
-    ...['active', 'finalRound', 'roundOver', 'gameAborted'].map(phase => state => { state.phase = phase; }),
+    ...['lobby', 'active', 'finalRound', 'roundOver', 'gameAborted'].map(phase => state => { state.phase = phase; }),
     state => state.players.pop(),
+    state => { state.players[0].seatId = 2; },
+    state => { state.players[0].connected = false; },
     state => state.players[0].hand.pop(),
     state => { state.players[0].hand[0].handSlotId = 2; },
     state => { state.players[0].hand[0].card = null; },
@@ -68,13 +70,26 @@ test('unsupported phases and incomplete opening hands reject readiness without m
     const state = dealtRoom();
     change(state);
     const before = structuredClone(state);
-    assert.equal(isMemorization(state), false);
+    assert.equal(isMemorization(state), state.phase === 'memorization');
     for (const action of [readyPlayer, unreadyPlayer]) {
       assert.throws(() => action(state, 'outsider'), { code: 'NOT_IN_ROOM' });
       assert.throws(() => action(state, '1'), { code: 'READY_NOT_AVAILABLE' });
       assert.deepEqual(state, before);
     }
+    state.players.forEach(player => { player.isReady = true; });
+    const confirmed = structuredClone(state);
+    assert.equal(startPlayIfReady(state, () => assert.fail('Invalid room must not pick a starter')), false);
+    assert.deepEqual(state, confirmed);
   }
+});
+
+test('a departure cancels memorization even when an opening hand is incomplete', () => {
+  const state = dealtRoom();
+  state.players[0].hand.pop();
+  assert.equal(removeLobbyPlayer(state, '2'), true);
+  assert.equal(state.phase, 'lobby');
+  assert.deepEqual(state.players.map(player => player.seatId), [1, 3, 4]);
+  assert.ok(state.players.every(player => !player.hand.length && !player.isReady));
 });
 
 test('memorization departures clear all round fields while preserving survivor objects and seats', () => {
@@ -86,7 +101,7 @@ test('memorization departures clear all round fields while preserving survivor o
   assert.equal(removeLobbyPlayer(state, 'outsider'), false);
   assert.deepEqual(state, before);
   Object.assign(state, {
-    turn: '1', turnStep: 'resolvingPower', pendingPower: 'selfPeek', pendingPowerStage: 'awaitingPeekDone',
+    turn: '1', turnStep: 'resolvingPower', pendingPower: { power: 'selfPeek', stage: 'viewingPeek' },
     pendingMatch: { matcherPlayerId: '1', recipientPlayerId: '3', stage: 'awaitingGift' },
     cambioCalledBy: '1', finalMatchGraceDeadline: 100, winners: ['1'],
   });

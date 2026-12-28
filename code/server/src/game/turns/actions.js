@@ -1,13 +1,14 @@
-// Deck/discard draws and resolution, including entry into all card powers.
-import { requireTurnPlayer, finishTurn } from './lifecycle.js';
-import { startPowerResolution } from './powers.js';
+// Draw from either pile and resolve ordinary discards and hand replacements.
+import { requireTurnPlayer, finishTurn, advanceTurn } from './lifecycle.js';
+import { addToHand } from '../handAdditions.js';
 import { DomainError } from '../domainError.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
 
-/** Draw exactly once from the chosen pile, retaining ownership outside the hand.
+/** Only a discard pickup with no replacement target resolves during the draw.
  * @param {GameState} state @param {string} id @param {unknown} payload
  * @param {() => number} [random]
+ * @returns {{ kind: 'pending', player: import('../types.js').Player } | { kind: 'placed', slot: import('../types.js').HandSlot }}
  */
 export function drawCard(state, id, payload, random = Math.random) {
   const player = requireTurnPlayer(state, id);
@@ -26,10 +27,16 @@ export function drawCard(state, id, payload, random = Math.random) {
     source === 'deck' ? 'The deck is empty.' : 'The discard pile is empty.');
   pile.pop();
   if (source === 'discard') state.discardPile.topMatchStatus = pile.length ? 'exposed' : null;
+  if (source === 'discard' && player.hand.length === 0) {
+    const slot = addToHand(player, card);
+    refillDeck(state, random);
+    advanceTurn(state, player);
+    return { kind: 'placed', slot };
+  }
   Object.assign(player, { drawnCard: card, drawnFrom: source, drawnCardRevealed: false });
   state.turnStep = 'awaitingDrawnCardResolution';
   refillDeck(state, random);
-  return player;
+  return { kind: 'pending', player };
 }
 
 /** Validate a resolution while leaving rejected requests completely unchanged.
@@ -44,9 +51,8 @@ function requireResolutionPlayer(state, id) {
   return player;
 }
 
-/** Start any deck-drawn power before discard; other cards complete the ordinary discard.
+/** Only an ordinary deck draw can be discarded directly.
  * @param {GameState} state @param {string} id @param {() => number} [random]
- * @returns {{ kind: 'powerStarted', playerId: string, power: NonNullable<import('../types.js').Power> } | { kind: 'completed' }}
  */
 export function discardDrawnCard(state, id, random = Math.random) {
   const player = requireResolutionPlayer(state, id);
@@ -54,11 +60,9 @@ export function discardDrawnCard(state, id, random = Math.random) {
     throw new DomainError('MUST_SWAP_DISCARD_DRAW', 'Replace one of your hand cards with the discard draw.');
   }
   if (player.drawnCard?.power) {
-    startPowerResolution(state, id);
-    return { kind: 'powerStarted', playerId: id, power: player.drawnCard.power };
+    throw new DomainError('POWER_CHOICE_REQUIRED', 'Use the power, skip it, or replace a hand card.');
   }
   finishTurn(state, player, /** @type {import('../types.js').Card} */ (player.drawnCard), random);
-  return { kind: 'completed' };
 }
 
 /** Replace an occupied own-hand slot facedown, then discard its displaced card.

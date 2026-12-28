@@ -1,58 +1,186 @@
-// Derives membership and action eligibility rather than storing duplicate flags.
+// Derive the UI and command guards from the same snapshot of client state.
 import { getPowerDefinition } from './powerPolicy.js';
+
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
-/** Single eligibility calculation used by rendering and request guards.
- * @param {GameClientState} state
- */
+/** @typedef {ReturnType<typeof selectGameContext>} GameContext */
+/** @typedef {ReturnType<typeof selectGameClient>['view']} GameView */
+/** @typedef {ReturnType<typeof selectGameClient>['permissions']} GamePermissions */
+
+/** @param {GameClientState} state */
 export function selectGameClient(state) {
-  const connected = state.connection === 'connected';
-  const localPlayer = state.players.find(player => player.playerId === state.identity?.playerId);
-  const joined = Boolean(state.identity && localPlayer);
-  const allReady = state.players.filter(player => player.isReady).length === 4;
-  const ownTurn = connected && joined && state.stage === 'active' && state.turnPlayerId === state.identity?.playerId
-    && !state.turnPending && !state.awaitingTurn;
-  const ownPendingCard = ownTurn && state.drawnCard?.playerId === state.identity?.playerId;
-  const canReplace = ownPendingCard && !state.resolvingPower;
-  const canDraw = ownTurn && !state.drawnCard && !state.resolvingPower;
-  const powerChoice = ownPendingCard && state.drawnCard?.source === 'deck'
-    && Boolean(state.powerPrompt);
-  const definition = getPowerDefinition(state.powerPrompt?.power);
-  const peekSwap = Boolean(definition?.postPeekSwap);
+  const context = selectGameContext(state);
   return {
-    view: {
-      connected, connectionLost: state.connection === 'lost', localPlayer, joined, allReady,
-      connectionStatus: selectConnectionStatus(state, joined),
-      powerPeekTargets: state.pendingPowerAction === 'finishPowerPeek' || state.powerPrompt?.stage === 'awaitingSwap' ? [] : state.powerPeekTargets,
-    },
-    permissions: {
-      canJoin: connected && !state.joinPending && !state.identity,
-      canReady: connected && joined && !state.readyPending && state.stage !== 'active'
-        && (state.stage === 'memorization' ? !localPlayer?.isReady : (!localPlayer?.isReady || !allReady)),
-      canRetry: state.connection === 'failed',
-      canDraw,
-      canDrawDiscard: canDraw && state.discardTop !== null,
-      canReplace,
-      canDiscardDrawn: canReplace && state.drawnCard?.source === 'deck' && !state.powerPrompt,
-      canUsePower: powerChoice && state.powerPrompt?.stage === 'awaitingChoice',
-      canChoosePowerTargets: powerChoice && state.powerPrompt?.stage === 'awaitingTargets',
-      canChoosePowerSwap: powerChoice && peekSwap && state.powerPrompt?.stage === 'awaitingSwap',
-      canSkipPower: powerChoice && (state.powerPrompt?.stage === 'awaitingChoice' || state.powerPrompt?.stage === 'awaitingTargets'
-        || peekSwap && state.powerPrompt?.stage === 'awaitingSwap'),
-      canFinishPowerPeek: powerChoice && definition?.initial.kind === 'peek' && state.powerPrompt?.stage === 'awaitingPeekDone',
-    },
+    view: selectGameView(state, context),
+    permissions: selectPermissions(state, context),
   };
 }
 
-/** Keep connection feedback independent of screen markup.
- * @param {GameClientState} state @param {boolean} joined
+/** Facts shared by the view and permission checks.
+ * @param {GameClientState} state
  */
+function selectGameContext(state) {
+  const playerId = state.identity?.playerId;
+  const localPlayer = state.players.find(player => player.playerId === playerId);
+  const isConnected = state.connection === 'connected';
+  const hasJoined = Boolean(state.identity && localPlayer);
+  const allReady = state.players.filter(player => player.isReady).length === 4;
+  const isPending = state.joinPending || state.readyPending || state.pendingRequest !== null;
+
+  const isPlaying = isConnected && hasJoined && state.stage === 'active';
+  const isMyTurn = isPlaying && state.turnPlayerId === playerId;
+  const hasMyDrawnCard = isMyTurn && state.drawnCard?.playerId === playerId;
+  const turnAvailable = isMyTurn && !isPending && !state.pendingMatch && !state.awaitingTurn;
+
+  const localGift = state.pendingMatch?.matcherPlayerId === playerId ? state.pendingMatch : null;
+  const isReplacing = hasMyDrawnCard && !state.resolvingPower;
+  const isMatching = isPlaying && Boolean(state.discardTop) && !state.resolvingPower
+    && state.drawnCard?.playerId !== playerId;
+
+  return {
+    localPlayer, isConnected, hasJoined, allReady, isPending,
+    isPlaying, hasMyDrawnCard, turnAvailable, localGift, isReplacing, isMatching,
+  };
+}
+
+// View
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectGameView(state, context) {
+  return {
+    connected: context.isConnected,
+    connectionLost: state.connection === 'lost',
+    localPlayer: context.localPlayer,
+    joined: context.hasJoined,
+    allReady: context.allReady,
+    connectionStatus: selectConnectionStatus(state, context.hasJoined),
+
+    players: state.players,
+    cards: state.cards,
+    turnPlayerId: state.turnPlayerId,
+    drawnCard: state.drawnCard,
+    discardTop: state.discardTop,
+    movement: state.movement,
+    error: state.error,
+    pendingRequest: state.pendingRequest,
+    handMode: selectHandMode(context),
+    ...selectPowerView(state, context),
+    ...selectMatchView(state, context),
+  };
+}
+
+/** @param {GameClientState} state @param {boolean} joined */
 function selectConnectionStatus(state, joined) {
-  if (state.connection === 'lost') return 'Connection lost';
+  if (state.connection === 'lost') {
+    if (state.error?.code === 'COMMAND_TIMEOUT') return 'Request timed out';
+    return 'Connection lost';
+  }
   if (state.connection === 'failed') return 'Connection failed';
   if (state.connection === 'connecting') return 'Connecting to server\u2026';
   if (!joined && (state.joinPending || state.identity)) return 'Joining lobby\u2026';
   return 'Connected';
 }
 
-/** @typedef {ReturnType<typeof selectGameClient>['view']} GameView */
-/** @typedef {ReturnType<typeof selectGameClient>['permissions']} GamePermissions */
+/** Keep controls in place while a pending request temporarily disables them.
+ * @param {GameContext} context
+ * @returns {'give' | 'replace' | 'match' | 'none'}
+ */
+function selectHandMode(context) {
+  if (context.localGift) return 'give';
+  if (context.isReplacing) return 'replace';
+  if (context.isMatching) return 'match';
+  return 'none';
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectPowerView(state, context) {
+  const showPrompt = context.hasMyDrawnCard && !context.localGift;
+  // Hide the peek while closing it, but retain the faces in state for a possible rejection.
+  const hidePeek = state.pendingRequest?.action === 'finishPowerPeek'
+    || state.powerPrompt?.stage === 'awaitingSwap';
+
+  return {
+    powerPrompt: showPrompt ? state.powerPrompt : null,
+    powerPeekTargets: hidePeek ? [] : state.powerPeekTargets,
+  };
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectMatchView(state, { localGift }) {
+  return {
+    giftPrompt: localGift?.stage === 'awaitingGift' ? { recipientPlayerId: localGift.recipientPlayerId } : null,
+    awaitingGiftPenalty: localGift?.stage === 'awaitingPenalty',
+    matchFlips: state.matchFlips,
+    matchFeedback: state.matchFeedback,
+    handLimitWarning: state.handLimitWarning,
+  };
+}
+
+// Permissions
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectPermissions(state, context) {
+  return {
+    ...selectLobbyPermissions(state, context),
+    ...selectMatchPermissions(state, context),
+    ...selectTurnPermissions(state, context),
+    ...selectPowerPermissions(state, context),
+  };
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectLobbyPermissions(state, context) {
+  return {
+    canJoin: context.isConnected && !context.isPending && !state.identity,
+    canReady: canToggleReady(state, context),
+    canRetry: state.connection === 'failed',
+  };
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function canToggleReady(state, context) {
+  if (!context.isConnected || !context.hasJoined || context.isPending) return false;
+  if (state.stage === 'active') return false;
+  if (!context.localPlayer?.isReady) return true;
+  // Only a lobby player can undo readiness before the last confirmation.
+  return state.stage === 'lobby' && !context.allReady;
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectMatchPermissions(state, context) {
+  return {
+    canMatch: context.isMatching && !state.matchAttempted && !context.isPending,
+    canGive: context.isPlaying && context.localGift?.stage === 'awaitingGift' && !context.isPending,
+  };
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectTurnPermissions(state, context) {
+  const canDraw = context.turnAvailable && !state.drawnCard && !state.resolvingPower;
+  const canReplace = context.turnAvailable && context.isReplacing;
+
+  return {
+    canDraw,
+    canDrawDiscard: canDraw && state.discardTop !== null,
+    canReplace,
+    canDiscardDrawn: canReplace && state.drawnCard?.source === 'deck' && !state.powerPrompt,
+  };
+}
+
+/** @param {GameClientState} state @param {GameContext} context */
+function selectPowerPermissions(state, context) {
+  const stage = state.powerPrompt?.stage;
+  const definition = getPowerDefinition(state.powerPrompt?.power);
+  const canAct = context.turnAvailable && context.hasMyDrawnCard && state.drawnCard?.source === 'deck';
+
+  const canUsePower = canAct && stage === 'awaitingChoice';
+  const canChoosePowerTargets = canAct && stage === 'awaitingTargets';
+  const canChoosePowerSwap = canAct && Boolean(definition?.postPeekSwap) && stage === 'awaitingSwap';
+
+  return {
+    canUsePower,
+    canChoosePowerTargets,
+    canChoosePowerSwap,
+    canSkipPower: canUsePower || canChoosePowerTargets || canChoosePowerSwap,
+    canFinishPowerPeek: canAct && definition?.initial.kind === 'peek' && stage === 'viewingPeek',
+  };
+}

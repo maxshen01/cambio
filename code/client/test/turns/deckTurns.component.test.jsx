@@ -10,10 +10,10 @@ import { CARD_IMAGES, CARD_BACK_IMAGE } from '../../../shared/cardCatalog.js';
 
 const players = [1, 2, 3, 4].map(seatId => ({ playerId: `p${seatId}`, seatId, displayName: `Player ${seatId}`, isReady: true, connected: true }));
 const cards = players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({ playerId: player.playerId, handSlotId, faceUp: false })));
-function activate(socket) {
-  socket.emissions[0].ack({ playerId: 'p1', seatId: 1 });
+function activate(socket, openingCards = cards) {
   socket.receive('playerJoined', { players });
-  socket.receive('dealComplete', { cards });
+  socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
+  socket.receive('dealComplete', { cards: openingCards });
   socket.receive('turnChanged', { playerId: 'p1' });
 }
 function hook() {
@@ -23,6 +23,22 @@ function hook() {
   act(() => activate(socket));
   return { socket, ...view };
 }
+
+it('blocks direct discard immediately when a powered draw arrives before React rerenders', () => {
+  const { socket, result } = hook();
+  const actions = result.current.actions;
+  act(() => {
+    actions.drawFromDeck();
+    socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7, availablePower: 'selfPeek' });
+    actions.usePower();
+    expect(socket.emissions).toHaveLength(2);
+    socket.accept();
+    actions.discardDrawnCard();
+    actions.usePower();
+  });
+  expect(socket.emissions.map(entry => entry.event)).toEqual(['joinRoom', 'drawCard', 'usePower']);
+  expect(result.current.state.pendingRequest).toEqual({ action: 'usePower' });
+});
 
 it.each([
   ['discard', 'discard'], ['discard', 'deck'], ['deck', 'discard'],
@@ -40,16 +56,17 @@ it.each([
   const draw = source => source === 'discard' ? result.current.actions.drawFromDiscard() : result.current.actions.drawFromDeck();
   act(() => { draw(first); draw(second); result.current.actions.replaceHandCard(1); });
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toEqual([
-    { event: 'drawCard', payload: { source: first }, ack: undefined },
+    { event: 'drawCard', payload: { source: first }, ack: expect.any(Function) },
   ]);
   expect(result.current.permissions).toMatchObject({ canDraw: false, canDrawDiscard: false });
   expect(result.current.state.discardTop).toBe(before.discardTop);
-  act(() => socket.receive('error', { code: 'DRAW_NOT_AVAILABLE', message: 'Try again' }));
+  act(() => socket.reject({ code: 'DRAW_NOT_AVAILABLE', message: 'Try again' }));
   expect(result.current.state).toMatchObject({ drawnCard: null, discardTop: { cardId: 7 }, error: { message: 'Try again' } });
   expect(result.current.permissions).toMatchObject({ canDraw: true, canDrawDiscard: true });
   act(() => result.current.actions.drawFromDiscard());
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toHaveLength(2);
-  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
+  act(() => socket.accept());
   expect(result.current.permissions).toMatchObject({ canDraw: false, canDrawDiscard: false, canReplace: true, canDiscardDrawn: false });
   expect(result.current.state.movement).toMatchObject({ kind: 'draw', source: 'discard' });
 });
@@ -76,7 +93,7 @@ it('keeps discard drawing unavailable for opponents, an empty pile, and a lost s
 it.each([null, { cardId: 8 }])('retains public discard draws through pile update %j and separates resolution permissions', top => {
   const { socket, result } = hook();
   const notice = { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7 };
-  act(() => socket.receive('cardDrawn', notice));
+  act(() => socket.receive('cardDrawn', { ...notice, availablePower: null }));
   expect(result.current.state.drawnCard).toEqual(notice);
   expect(result.current.permissions).toMatchObject({ canDraw: false, canReplace: true, canDiscardDrawn: false });
   const movement = result.current.state.movement;
@@ -88,9 +105,9 @@ it.each([null, { cardId: 8 }])('retains public discard draws through pile update
   act(() => result.current.actions.replaceHandCard(1));
   expect(result.current.permissions).toMatchObject({ canReplace: false, canDiscardDrawn: false });
   act(() => socket.receive('discardPileUpdated', { top }));
-  expect(result.current.state.turnPending).toBe(true);
   expect(result.current.state.drawnCard).toEqual(notice);
-  act(() => socket.receive('error', { code: 'INVALID_TARGET', message: 'Try again' }));
+  expect(result.current.state.pendingRequest).toEqual({ action: 'swapDrawnCard', target: { playerId: 'p1', handSlotId: 1 } });
+  act(() => socket.reject({ code: 'INVALID_TARGET', message: 'Try again' }));
   expect(result.current.permissions).toMatchObject({ canReplace: true, canDiscardDrawn: false });
   expect(result.current.state.drawnCard).toEqual(notice);
   act(() => socket.receive('cardSwapped', { kind: 'drawn', target: { playerId: 'p1', handSlotId: 1 } }));
@@ -102,17 +119,17 @@ it.each([null, { cardId: 8 }])('retains public discard draws through pile update
 it('honors public opponent faces but strips identity from facedown notices', () => {
   const { socket, result } = hook();
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
-  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'discard', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
   act(() => socket.receive('discardPileUpdated', { top: null }));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p2', source: 'discard', faceUp: true, cardId: 7 });
   expect(result.current.permissions).toMatchObject({ canDraw: false, canReplace: false, canDiscardDrawn: false });
-  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'deck', faceUp: false, cardId: 9 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'deck', faceUp: false, cardId: 9, availablePower: null }));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p2', source: 'deck', faceUp: false });
 });
 
 it.each(['turn', 'deal', 'lobby', 'loss'])('clears source and stale draw movement on %s', boundary => {
   const { socket, result } = hook();
-  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
   act(() => {
     if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
     else if (boundary === 'deal') socket.receive('dealComplete', { cards });
@@ -123,35 +140,39 @@ it.each(['turn', 'deal', 'lobby', 'loss'])('clears source and stale draw movemen
   expect(result.current.permissions).toMatchObject({ canReplace: false, canDiscardDrawn: false });
 });
 
-it('guards same-render requests, retains a rejected board, and resolves only from events', () => {
+it('guards same-render requests, retains a rejected board, and holds the lock through turn advancement until acknowledgement', () => {
   const { socket, result } = hook();
   act(() => { result.current.actions.drawFromDeck(); result.current.actions.drawFromDeck(); });
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toHaveLength(1);
-  expect(result.current).toMatchObject({ state: { turnPending: true, drawnCard: null }, permissions: { canDraw: false } });
-  act(() => socket.receive('error', { code: 'DECK_EMPTY', message: 'Empty' }));
-  expect(result.current).toMatchObject({ state: { turnPending: false, drawnCard: null }, permissions: { canDraw: true } });
+  expect(result.current).toMatchObject({ state: { pendingRequest: { action: 'drawCard', source: 'deck' }, drawnCard: null }, permissions: { canDraw: false } });
+  act(() => socket.reject({ code: 'DECK_EMPTY', message: 'Empty' }));
+  expect(result.current).toMatchObject({ state: { pendingRequest: null, drawnCard: null }, permissions: { canDraw: true } });
   act(() => result.current.actions.drawFromDeck());
-  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }));
-  expect(result.current).toMatchObject({ state: { drawnCard: { source: 'deck', cardId: 7 } }, permissions: { canDraw: false, canReplace: true, canDiscardDrawn: true } });
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null }));
+  act(() => socket.accept());
+  expect(result.current).toMatchObject({ state: { drawnCard: { source: 'deck', cardId: 6 } }, permissions: { canDraw: false, canReplace: true, canDiscardDrawn: true } });
   act(() => { result.current.actions.replaceHandCard(1); result.current.actions.discardDrawnCard(); result.current.actions.replaceHandCard(2); });
   expect(socket.emissions.filter(entry => entry.event === 'swapDrawnCard')).toEqual([
-    { event: 'swapDrawnCard', payload: { target: { playerId: 'p1', handSlotId: 1 } }, ack: undefined },
+    { event: 'swapDrawnCard', payload: { target: { playerId: 'p1', handSlotId: 1 } }, ack: expect.any(Function) },
   ]);
-  act(() => socket.receive('error', { code: 'INVALID_TARGET', message: 'Try again' }));
-  expect(result.current.state.drawnCard.cardId).toBe(7);
+  act(() => socket.reject({ code: 'INVALID_TARGET', message: 'Try again' }));
+  expect(result.current.state.drawnCard.cardId).toBe(6);
   expect(result.current.permissions.canDiscardDrawn).toBe(true);
   act(() => result.current.actions.discardDrawnCard());
-  act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
-  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: { cardId: 7 } }, permissions: { canDraw: false, canReplace: false, canDiscardDrawn: false } });
+  act(() => socket.receive('discardPileUpdated', { top: { cardId: 6 } }));
+  expect(result.current.state.pendingRequest).toEqual({ action: 'discardDrawnCard' });
+  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: { cardId: 6 } }, permissions: { canDraw: false, canReplace: false, canDiscardDrawn: false } });
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
-  expect(result.current).toMatchObject({ state: { turnPending: false, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
+  expect(result.current.state.pendingRequest.action).toBe('discardDrawnCard');
+  act(() => socket.accept());
+  expect(result.current).toMatchObject({ state: { pendingRequest: null, turnPlayerId: 'p2' }, permissions: { canDraw: false } });
   expect(result.current.state.cards.every(card => !('cardId' in card))).toBe(true);
 });
 
 it('retains authorized opponent faces, keeps discard updates separate, and cleans late listeners', () => {
   const { socket, result, unmount } = hook();
   act(() => socket.receive('turnChanged', { playerId: 'p2' }));
-  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'discard', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('cardDrawn', { playerId: 'p2', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p2', source: 'discard', faceUp: true, cardId: 7 });
   expect(result.current.permissions.canReplace).toBe(false);
   act(() => socket.receive('cardSwapped', { kind: 'drawn', target: { playerId: 'p2', handSlotId: 2 } }));
@@ -159,11 +180,39 @@ it('retains authorized opponent faces, keeps discard updates separate, and clean
   expect(result.current.state.cards.find(card => card.playerId === 'p2' && card.handSlotId === 2)).toEqual({ playerId: 'p2', handSlotId: 2, faceUp: false });
   const late = ['cardDrawn', 'discardPileUpdated', 'cardSwapped'].map(event => [...socket.listeners.get(event)][0]);
   act(() => socket.disconnect());
-  act(() => { late[0]({ playerId: 'p1', source: 'discard', faceUp: true, cardId: 7 }); late[1]({ top: { cardId: 7 } }); });
-  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: null, turnPending: false, movement: null } });
+  act(() => { late[0]({ playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }); late[1]({ top: { cardId: 7 } }); });
+  expect(result.current).toMatchObject({ state: { drawnCard: null, discardTop: null, pendingRequest: null, movement: null } });
   unmount();
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   act(() => late[2]({ kind: 'drawn', target: { playerId: 'p1', handSlotId: 1 } }));
+});
+
+it('draws into an empty hand without showing a pending card or asking for a swap', async () => {
+  const socket = new FakeSocket();
+  render(<App socket={socket} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox'), 'Player 1');
+  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  act(() => {
+    activate(socket, cards.filter(card => card.playerId !== 'p1'));
+    socket.receive('discardPileUpdated', { top: { cardId: 7 } });
+    socket.receive('turnChanged', { playerId: 'p1' });
+  });
+  const discard = await screen.findByRole('button', { name: 'Draw from discard' });
+  expect(discard).toBeEnabled();
+  await user.click(discard);
+  expect(socket.emissions.at(-1)).toMatchObject({ event: 'drawCard', payload: { source: 'discard' } });
+  act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, placedHandSlotId: 1, availablePower: null }));
+  expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Replace slot/ })).not.toBeInTheDocument();
+  expect(discard).toBeDisabled();
+  act(() => {
+    socket.receive('discardPileUpdated', { top: null });
+    socket.receive('turnChanged', { playerId: 'p2' });
+  });
+  const own = within(screen.getByRole('listitem', { name: 'Seat 1' }));
+  expect(own.getByRole('img', { name: 'Slot 1, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
+  expect(screen.getByRole('listitem', { name: 'Seat 2' })).toHaveAttribute('aria-current', 'true');
 });
 
 it('draws from discard with the keyboard, reports rejection without changing the board, and allows replacement only', async () => {
@@ -184,19 +233,20 @@ it('draws from discard with the keyboard, reports rejection without changing the
   discard.focus();
   await user.keyboard('{Enter}');
   expect(socket.emissions.filter(entry => entry.event === 'drawCard')).toEqual([
-    { event: 'drawCard', payload: { source: 'discard' }, ack: undefined },
+    { event: 'drawCard', payload: { source: 'discard' }, ack: expect.any(Function) },
   ]);
   expect(discard).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Draw from deck' })).toBeDisabled();
   expect(screen.getByRole('img', { name: 'Discard pile' })).toHaveAttribute('src', CARD_IMAGES[7]);
   expect(screen.queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
-  act(() => socket.receive('error', { code: 'DRAW_NOT_AVAILABLE', message: 'Try again' }));
+  act(() => socket.reject({ code: 'DRAW_NOT_AVAILABLE', message: 'Try again' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Try again');
   expect(discard).toBeEnabled();
   await user.click(discard);
   act(() => {
-    socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7 });
+    socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null });
     socket.receive('discardPileUpdated', { top: null });
+    socket.accept();
   });
   expect(screen.getByRole('img', { name: 'Drawn card for Player 1, face up' })).toHaveAttribute('src', CARD_IMAGES[7]);
   expect(screen.queryByRole('button', { name: 'Draw from discard' })).not.toBeInTheDocument();
@@ -219,8 +269,9 @@ it('offers clickable deck/discard/own-slot controls with private shared cards an
     expect(deck).toBeEnabled();
     await user.click(deck);
     expect(deck).toBeDisabled();
-    act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }));
-    expect(screen.getByRole('img', { name: 'Drawn card for Player 1, face up' })).toHaveAttribute('src', CARD_IMAGES[7]);
+    act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null }));
+    act(() => socket.accept());
+    expect(screen.getByRole('img', { name: 'Drawn card for Player 1, face up' })).toHaveAttribute('src', CARD_IMAGES[6]);
     expect(screen.getByRole('button', { name: 'Discard drawn card' })).toBeEnabled();
     const own = within(screen.getByRole('listitem', { name: 'Seat 1' }));
     const opponent = within(screen.getByRole('listitem', { name: 'Seat 2' }));

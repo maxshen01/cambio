@@ -1,31 +1,31 @@
 # Cambio — Events Contract
 
-This is the target wire contract for the complete game. [Game Rules](Game%20Rules.md) owns gameplay policy; [Game Data Model](Game%20Data%20Model.md) owns server-state semantics. See the [root README](../README.md) for current implementation capabilities, limitations, and coverage, and [shared public types](../code/shared/protocol.js) for source declarations.
+This is the target wire contract for the complete game. [Game Rules](Game%20Rules.md) owns gameplay policy; [Game Data Model](Game%20Data%20Model.md) owns server-state semantics. See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage, and [shared public types](../code/shared/protocol.js) for source declarations.
 
 ## Conventions
 
-- **Unexpected undealt-lobby faults**: an unexpected exception in a lobby action or disconnect handler is logged, resets the shared room to a fresh empty state, and disconnects all current clients. The server stays listening for fresh connections. Recovery preserves the shared state object's identity, prevents recursive cleanup, and emits no partial departure broadcasts. Clients clear membership and pending actions and require reload to rejoin. Expected domain validation failures remain requester-only `error` events with unchanged payloads and no room reset. This lobby recovery does not emit `gameAborted` or add a `SERVER_ERROR` client-action code. Active-game abort behavior is specified in the connection events below.
+- **Unexpected undealt-lobby faults**: an unexpected exception in a lobby action or disconnect handler is logged, resets the shared room to a fresh empty state, and disconnects all current clients. The server stays listening for fresh connections. Recovery preserves the shared state object's identity, prevents recursive cleanup, and emits no partial departure broadcasts. Clients clear membership and pending actions and require reload to rejoin. Expected domain validation failures remain requester-only rejection acknowledgements and no room reset. This lobby recovery does not emit `gameAborted` or add a `SERVER_ERROR` client-action code. Active-game abort behavior is specified in the connection events below.
 
 - **Naming**: all event names are `camelCase` (e.g. `joinRoom`, `playerJoined`).
 - **Event index**: links below lead to the single detailed definition for each event, including its direction, payload, validation, and results.
 - **Payloads**: always a JSON object, never a bare value — even events with no data send `{}`, not nothing.
-- **Temporary reveals**: the server sends authorized card faces and validates outcomes immediately. Clients time match-flip animations locally and disable repeated clicks on a card during its flip animation; this does not impose a server cooldown or delay. A power user keeps peeked faces visible until clicking Done and sending `finishPowerPeek`; other recipients never receive those card faces. No server event is required solely to turn a card face down again. A new `GameStateView` replaces any in-progress local reveal with its baseline view.
+- **Temporary reveals**: the server sends authorized card faces and validates outcomes immediately. Clients time match-flip animations locally and block all local match actions immediately on submission. Every accepted outcome consumes the player's one attempt until a new discard; animation completion does not restore it. The server independently rejects additional attempts with `MATCH_NOT_AVAILABLE` without waiting for animations. A power user keeps peeked faces visible until clicking a revealed card and sending `finishPowerPeek`; other recipients never receive those card faces. No server event is required solely to turn a card face down again. A new `GameStateView` replaces any in-progress local reveal with its baseline view.
 - **Direction**: put one of these labels after every event name:
     - `(Client to Server)` — sent by one player to the server.
     - `(Server to All)` — sent to every player in the room. Hidden card data may require a different, redacted payload for each recipient; the event description says when this applies.
     - `(Server to Player)` — sent to exactly one player.
-- **Acks**: not used by default — server responses arrive as separate events, not socket.io callback acks, so every response is visible to anything else listening (easier to log/debug/test). The one exception is noted explicitly where it occurs (`joinRoom`).
-- **Errors**: the shared [`error`](#error) event (Server to Player) is used by every rejected client action, including a rejected `joinRoom`. Its payload is defined only in that event table.
+- **Acks**: every client command requires a Socket.IO callback after its payload. See [command acknowledgements](#command-acknowledgements).
+- **Errors**: return validation failures only through the originating callback. The rejection contains a `GameError` with a readable message and no hidden card information.
     The complete set of client-action error codes is:
 
     ```text
     ALREADY_IN_ROOM, CAMBIO_ALREADY_CALLED, CAMBIO_NOT_AVAILABLE, DECK_EMPTY, DISCARD_EMPTY,
     DRAW_NOT_AVAILABLE, GAME_ALREADY_STARTED, GIFT_NOT_AVAILABLE,
-    INVALID_DRAW_SOURCE, INVALID_GIFT_TARGET, INVALID_MATCH_TARGET,
+    INVALID_DRAW_SOURCE, INVALID_GAMEPLAY_PAYLOAD, INVALID_GIFT_TARGET, INVALID_MATCH_TARGET,
     INVALID_NAME, INVALID_POWER_ACTION, INVALID_POWER_TARGET, INVALID_TARGET,
     INVALID_TARGET_COUNT, MATCH_NOT_AVAILABLE,
     MATCH_RESOLVING, MUST_SWAP_DISCARD_DRAW, NO_DRAWN_CARD, NOT_IN_ROOM,
-    NOT_YOUR_TURN, POWER_NOT_AVAILABLE, READY_NOT_AVAILABLE,
+    NOT_YOUR_TURN, POWER_CHOICE_REQUIRED, POWER_NOT_AVAILABLE, READY_NOT_AVAILABLE,
     RESOLUTION_NOT_AVAILABLE, ROOM_FULL, SWAP_NOT_ALLOWED
     ```
 
@@ -33,7 +33,28 @@ This is the target wire contract for the complete game. [Game Rules](Game%20Rule
 
 ## Shared Object Shapes
 
-These shapes are defined here once and referenced by event payloads. See [shared public types](../code/shared/protocol.js) for source declarations and the [root README](../README.md) for implementation coverage. `Card` and `GameState` in [Game Data Model](Game%20Data%20Model.md) are server-only; never send them directly.
+These shapes are defined here once and referenced by event payloads. See [shared public types](../code/shared/protocol.js) for source declarations and the [implementation summary](../IMPLEMENTATION.md) for implementation coverage. `Card` and `GameState` in [Game Data Model](Game%20Data%20Model.md) are server-only; never send them directly.
+
+### Command acknowledgements
+
+The server validates the callback before executing the command. A missing or invalid callback prevents any room mutation. While the connection remains live and recovery has not interrupted the command, the server calls the requester's callback exactly once.
+
+```typescript
+type GameError = { code: GameErrorCode, message: string }
+type CommandAck = { ok: true } | { ok: false, error: GameError }
+type JoinAck =
+  | { ok: true, playerId: string, seatId: SeatId }
+  | { ok: false, error: GameError }
+type FinishPeekAck =
+  | { ok: true, next: "turnComplete" | "awaitingSwap" }
+  | { ok: false, error: GameError }
+```
+
+- Emit authoritative game events in their specified order before acknowledging success. Events update shared state and recipient views. The join acknowledgement supplies the local identity. Never broadcast an extra confirmation.
+- For `ready`, `unready`, `discardDrawnCard`, `usePower`, `skipPower` and `finishPowerPeek`, validate the empty object payload before applying game rules. Any other payload returns `INVALID_GAMEPLAY_PAYLOAD`.
+- A validation rejection leaves state unchanged. Return the applicable code from Conventions and a readable message without sending a duplicate `error` event. Acknowledgements contain no card data.
+- Correlate replies with the originating request and socket session. Ignore duplicate and stale replies. After ten seconds without a reply, treat the outcome as unknown, disconnect and require a reload without retrying.
+- An accepted match attempt succeeds even when the guess is wrong. If an action aborts the game, follow the recovery flow and never acknowledge ordinary success.
 
 ### Client targets and server notifications
 
@@ -63,17 +84,19 @@ Hand slot IDs are per player and range from `1` to `8`; [HandSlot semantics](Gam
 { playerId: string, faceUp: bool, cardId?: int }
 ```
 
-`playerId` identifies the drawer, not a display position. There is no `handSlotId`: this card is outside every hand. The same visibility rule applies: a face-up view requires `cardId`, and a facedown view omits it entirely. `cardDrawn` uses recipient-specific views; `powerCardRevealed` sends the same face-up view to everyone.
+`playerId` identifies the drawer, not a display position. There is no `handSlotId`: this card is outside every hand. The same visibility rule applies: a face-up view requires `cardId`, and a facedown view omits it entirely. `cardDrawn` uses recipient-specific views. `powerActivated` publicly identifies the held face and power.
 
-**CardDrawnNotice** — a `DrawnCardView` plus the authoritative draw source, used only by `cardDrawn`:
+**CardDrawnNotice** — a `DrawnCardView` plus the authoritative draw source and recipient-specific power offer, used only by `cardDrawn`:
 
 ```js
-{ playerId: string, source: "deck" | "discard", faceUp: bool, cardId?: int }
+{ playerId: string, source: "deck" | "discard", availablePower: Card.power, faceUp: bool, cardId?: int, placedHandSlotId?: HandSlotId }
 ```
 
-`source` is required for every recipient, including facedown deck views. It comes from the server's pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
+Every notice includes `availablePower`. Only the drawer of a powered deck card receives its power identifier. Everyone else receives `null`, as do all recipients of ordinary deck draws and discard pickups, including automatic placement. Apply the draw and offer together so a powered draw never enables direct discard.
 
-The view represents one owned pending card, separate from every hand. [Game Rules](Game%20Rules.md#turns-and-draw-resolution) defines owner-only resolution and privacy; the [UI Rules](designs/UI%20Rules.md#board-and-cards) define shared placement and empty-state presentation. Retain this view throughout power resolution. Clear it on swap, completed discard, reset/empty snapshot, or local connection loss. A pile update after a discard draw must retain it.
+`source` is required for every recipient, including facedown deck views. For a discard draw into an empty hand, all players receive `source: "discard"`, `faceUp: true`, `cardId` and `placedHandSlotId: 1`. Display only a facedown card in that slot and clear any temporary reveal there. All other draws omit `placedHandSlotId` and take their source from the pending `drawnFrom`. Clients display the authorized face and use the source to distinguish replacement-only discard draws from ordinary deck draws that permit direct discard, and to retain pending discard draws through older-top pile updates. It reveals no private card identity. The generic `DrawnCardView` used elsewhere is unchanged.
+
+Without `placedHandSlotId`, the view represents one owned pending card, separate from every hand. [Game Rules](Game%20Rules.md#turns-and-draw-resolution) defines owner-only resolution and privacy; the [UI Rules](designs/UI%20Rules.md#board-and-cards) define shared placement and empty-state presentation. Retain this view throughout power resolution. Clear it on swap, completed discard, reset/empty snapshot, or local connection loss. A pile update after a discard draw must retain it.
 
 **PlayerSwap** — two hand positions exchanged after server validation:
 
@@ -96,9 +119,12 @@ The view represents one owned pending card, separate from every hand. [Game Rule
   target: HandSlotRef,
   whoFlipped: string,
   outcome: "won" | "sameRankNoEffect" | "wrong" | "ineligible",
-  giftRequired: bool
+  giftRequired: bool,
+  discardTop?: DiscardView // required for "won", omitted for every other outcome
 }
 ```
+
+For a win, `discardTop` contains only `{ cardId }` from the server pile after placement. All seated players receive the same result. No eligibility flag, buried face or pile count is sent. Update clients and server together.
 
 `target.playerId` identifies whose card was flipped. `giftRequired` is true only for a winning opponent match when the matcher has a card to give. A wrong flip receives a penalty only with `outcome: "wrong"`; an ineligible exposed top and a later same-rank flip have no effect.
 
@@ -146,12 +172,12 @@ This is an object because all event payloads are JSON objects. It contains no ca
   drawnFrom: "deck" | "discard" | null,
   turnPlayerId: string | null,
   turnStep: "awaitingDraw" | "awaitingDrawnCardResolution" | "resolvingPower" | null,
-  powerPrompt: { power: Card.power, stage: "awaitingChoice" | "awaitingTargets" | "awaitingPeekDone" | "awaitingSwap" } | null,
+  powerPrompt: { power: Card.power, stage: "awaitingChoice" | "awaitingTargets" | "viewingPeek" | "awaitingSwap" } | null,
   matchStage: "awaitingGift" | null,
   giftPrompt: { recipientPlayerId: string } | null,
   matchingAllowed: bool,
   finalMatchGraceActive: bool,
-  phase: "deal" | "active" | "finalRound" | "roundOver" | "gameAborted",
+  phase: "lobby" | "memorization" | "active" | "finalRound" | "roundOver" | "gameAborted",
   cambioCalledBy: string | null,
   winners: string[],
   scores: Array<{ playerId: string, score: int, cardCount: int }> | null
@@ -164,10 +190,10 @@ This is a **baseline snapshot** for future resynchronization, including setup; `
 
 - Before dealing, hands are empty and `summary.isReady` represents lobby readiness. During memorization, only the recipient's own bottom two faces are visible, and only while their `summary.isReady` is false.
 - During play, hand views are facedown even during a local match flip or power peek. Snapshots replace temporary reveals with this baseline, without replaying peeked faces.
-- `turnStep` reports the underlying turn stage. `powerPrompt` is non-null only for the current power user during `"resolvingPower"`; its power is a non-null value from `Card.power`. Its stage restores use/skip, target selection/skip, Done, or swap/skip without replaying temporary faces. Other recipients receive null.
-- `matchingAllowed` requires a discard top and a live matching phase/deadline. It is false throughout `"resolvingPower"` and after the final deadline, but may be true during `"awaitingGift"`. `matchStage` is non-null only while a gift blocks turn actions; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
+- `turnStep` reports the underlying turn stage. `powerPrompt` is private to the drawer. The client displays `awaitingChoice` for an unactivated offer while server `pendingPower` remains null. During resolution the prompt follows the server stage. Its stage restores use/skip, target selection/skip, peek completion, or swap/skip without replaying temporary faces. Other recipients receive null.
+- `matchingAllowed` is recipient-specific: it requires a discard top, a live matching phase/deadline, and an unused attempt for that recipient since the most recent discard. It is false while the recipient holds a drawn card, throughout `"resolvingPower"`, after the final deadline, or when that recipient is in the server-only `matchAttemptedBy` collection. It may be true during `"awaitingGift"` only for recipients with an unused attempt; the winning matcher has already consumed theirs. Snapshots restore this eligibility without resetting allowances. `matchStage` is non-null only while a gift blocks turn actions; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
 - `finalMatchGraceActive` is true only before the server's one-second grace deadline. During grace, `turnPlayerId` and `turnStep` are null and phase remains `"finalRound"`; the deadline may expire while a gift settles. The caller's ID may be present while phase is still `"active"` during the unfinished calling turn.
-- The pending `drawnCard` remains present through power resolution. Its face is visible to the drawer, to everyone for a discard draw, and to everyone after valid power activation reveals a held deck card, before target selection. A black queen/king remains publicly face up through Done and the later swap/skip choice. `drawnCard` and `drawnFrom` become null on swap, completed discard, or reset; `drawnFrom` otherwise publicly identifies the pending draw source.
+- The pending `drawnCard` remains present through power resolution. Its face is visible to the drawer, to everyone for a discard draw, and to everyone after valid power activation reveals a held deck card, before target selection. A black queen/king remains publicly face up through peek completion and the later swap/skip choice. `drawnCard` and `drawnFrom` become null on swap, completed discard, or reset; `drawnFrom` otherwise publicly identifies the pending draw source.
 - At `roundOver`, all hands are face up and scores/winners are populated; earlier, scores are null and winners empty.
 - Never include the deck stack or count, discard count or buried cards, hidden card identifiers, or server-only discard-top match status. The [UI Rules](designs/UI%20Rules.md#board-and-cards) define the facedown deck graphic and shared display placement.
 
@@ -205,10 +231,8 @@ This index links to each event's complete definition; payloads appear only in th
 
 ### Powers
 
-- [`powerResolutionStarted`](#powerresolutionstarted) (Server to All)
-- [`powerAvailable`](#poweravailable) (Server to Player)
 - [`usePower`](#usepower) (Client to Server)
-- [`powerCardRevealed`](#powercardrevealed) (Server to All)
+- [`powerActivated`](#poweractivated) (Server to All)
 - [`choosePowerTargets`](#choosepowertargets) (Client to Server)
 - [`skipPower`](#skippower) (Client to Server)
 - [`powerPeekResult`](#powerpeekresult) (Server to All)
@@ -233,10 +257,9 @@ This index links to each event's complete definition; payloads appear only in th
 - [`roundOver`](#roundover) (Server to All)
 - [`gameOver`](#gameover) (Server to All)
 
-### State sync and errors
+### State sync
 
 - [`gameState`](#gamestate) (Server to All)
-- [`error`](#error) (Server to Player)
 
 ## Connection & Lobby Events
 
@@ -247,18 +270,18 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | Player submits the name form while connected to the server. |
 | Payload | `{ displayName: string }` |
-| Preconditions | A seat is vacant, `phase === "deal"`, and no cards are dealt. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
+| Preconditions | A seat is vacant, `phase === "lobby"`, and no cards are dealt. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
 | Server effects | Validate and store the normalized display name. Trim surrounding whitespace, collapse repeated ordinary spaces, and normalize to Unicode NFC. Accept 1–20 Unicode code points: the first must be a letter or number; the rest may be letters, combining marks, numbers, ordinary spaces, apostrophes (`'` and `’`), hyphens, or periods. Reject control characters, emoji, and other symbols. Names must be unique among seated players after normalization and case-insensitive comparison; a departed player's name is available again. Create a new `Player` with `connected: true` and `isReady: false`, assign the first vacant `seatId` from `1`–`4`, and insert them into `GameState.players` in seat order. Existing players keep their seats and ready marks. A disconnected player who returns joins as a new player. |
-| Resulting events | After the ack, if supplied: `playerJoined` (Server to All), including to the joining socket, with the updated `LobbyView` derived from `GameState.players`. This gives the new player the existing seats and ready marks without sending `GameState` or `GameStateView`. Filling the fourth seat does not deal cards; all four seated players must be ready. |
-| Ack | **Exception to the no-ack convention** — when a callback is supplied, send `{ playerId, seatId }` before the lobby broadcast. The browser client supplies this callback to learn its identity; joining without a callback is also accepted. |
-| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` if the phase is not `"deal"` or any hand is dealt; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives no acknowledgment or lobby broadcast. |
+| Resulting events | Broadcast `playerJoined` (Server to All), including to the joining socket, with the updated `LobbyView` derived from `GameState.players`. This gives the new player the existing seats and ready marks without sending `GameState` or `GameStateView`. Filling the fourth seat does not deal cards; all four seated players must be ready. |
+| Ack | Required `JoinAck` after `playerJoined`. Only the joining socket receives the identity acknowledgement. |
+| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` if the phase is not `"lobby"` or any hand is dealt; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives a private rejection acknowledgement and causes no lobby broadcast. |
 
 ### `playerJoined`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | A `joinRoom` request succeeds, after its acknowledgment when a callback was supplied. |
+| Trigger | A `joinRoom` request succeeds, before the identity acknowledgement. |
 | Payload | `LobbyView` in seat order, with the joining player `connected: true` and `isReady: false`; existing players' ready marks are preserved. |
 | Preconditions | The player has an assigned lobby seat. |
 | Server effects | None; `joinRoom` already added the player. |
@@ -287,7 +310,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | A player disconnects during a match, or an unrecoverable server error ends a match. |
 | Payload | `{ reason: "PLAYER_DISCONNECTED" \| "SERVER_ERROR", playerId?: string, lobby: LobbyView }`; include `playerId` only for `PLAYER_DISCONNECTED`. The nested lobby is the reset, undealt state. |
 | Preconditions | `phase === "active"` or `phase === "finalRound"`; play has begun. A disconnect during the deal/memorization stage does not trigger this event. |
-| Server effects | Apply the [abort/reset lifecycle](Game%20Rules.md#disconnect-and-abort-lifecycle) and [model reset invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle): clear all round state and readiness, remove disconnected players, preserve connected players and their seats, and return to an undealt `"deal"` lobby. |
+| Server effects | Apply the [abort/reset lifecycle](Game%20Rules.md#disconnect-and-abort-lifecycle) and [model reset invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle): clear all round state and readiness, remove disconnected players, preserve connected players and their seats, and return to the `"lobby"` phase. |
 | Resulting events | None. Connected players use the ordinary lobby `ready` flow, whether or not a fourth player must join. Clients replace the game display with `lobby`. |
 | Ack | None. |
 | Errors | None. |
@@ -299,11 +322,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | A seated player presses Ready in the undealt lobby or after memorizing their opening cards. |
 | Payload | `{}` |
-| Preconditions | The sender is seated and `phase === "deal"`. No cards are dealt in the lobby stage; all four opening hands are dealt in the memorization stage. A lobby player may ready before all four seats are filled. |
-| Server effects | Set the sender's `isReady` to `true` once in the current stage. A duplicate request changes nothing. After the fourth lobby `playerReady`, deal and reset all ready marks. After the fourth memorization `playerReady`, choose a random first player, set `turn` to that player, set `turnStep` to `"awaitingDraw"`, and change `phase` to `"active"`. |
-| Resulting events | For a new ready mark, send `playerReady` (Server to All). The fourth lobby `playerReady` is followed by `dealComplete`; the fourth memorization `playerReady` is followed by `turnChanged`. A duplicate request emits nothing. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or dealt memorization stage, via `error` (Server to Player). |
+| Preconditions | The sender is seated and the phase is `"lobby"` or `"memorization"`. No cards are dealt in the lobby stage; all four opening hands are dealt in the memorization stage. A lobby player may ready before all four seats are filled. |
+| Server effects | Set the sender's `isReady` to `true` once in the current stage. A duplicate request changes nothing. After the fourth lobby `playerReady`, deal, reset all ready marks and enter `"memorization"`. After the fourth memorization `playerReady`, choose a random first player, set `turn` to that player, set `turnStep` to `"awaitingDraw"`, and change `phase` to `"active"`. |
+| Resulting events | For a new ready mark, send `playerReady` (Server to All). The fourth lobby `playerReady` is followed by `dealComplete`; the fourth memorization `playerReady` is followed by `turnChanged`. A duplicate request succeeds without a broadcast. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or dealt memorization stage. |
 
 ### `playerReady`
 
@@ -325,11 +348,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | A ready player presses Unready in the undealt lobby before all four players are ready. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, `phase === "deal"`, no cards have been dealt, and fewer than four players are ready. |
+| Preconditions | The sender is seated, `phase === "lobby"`, no cards have been dealt, and fewer than four players are ready. |
 | Server effects | Set the sender's `isReady` to `false` once. A duplicate request changes nothing. If a player leaves after all four were ready, the remaining ready players may unready again while fewer than four are ready. |
-| Resulting events | For a newly cleared mark, send `playerUnready` (Server to All). A duplicate request emits nothing. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or while all four players are ready, via `error` (Server to Player). |
+| Resulting events | For a newly cleared mark, send `playerUnready` (Server to All). A duplicate request succeeds without a broadcast. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or while all four players are ready. |
 
 ### `playerUnready`
 
@@ -354,7 +377,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | The fourth seated player becomes ready in an undealt lobby, including after an abort. |
 | Payload | `{ cards: CardView[] }` with all 16 opening hand slots, ordered by `seatId` and then `handSlotId`. Only the recipient's bottom-row slots `2` and `4` have `faceUp: true` and `cardId`; all other cards have `faceUp: false` and omit `cardId`. |
 | Preconditions | Four connected players are seated, each is ready in the undealt lobby, and the fourth `playerReady` has been sent. |
-| Server effects | Deal under [setup rules](Game%20Rules.md#setup-and-memorization). Reset every player's `isReady`, `calledCambio`, and `drawnCardRevealed` to false and `score` to 0. Clear the discard pile and its match status, pending draws, turn/step, power/stage, match, Cambio caller, grace deadline, and winners; phase remains `"deal"` for memorization. |
+| Server effects | Deal under [setup rules](Game%20Rules.md#setup-and-memorization). Reset every player's `isReady`, `calledCambio`, and `drawnCardRevealed` to false and `score` to 0. Clear the discard pile and its match status, pending draws, turn/step, power/stage, match, Cambio caller, grace deadline, and winners. Set `phase` to `"memorization"` once all four hands are complete. |
 | Resulting events | Send after the fourth lobby `playerReady`. Clients clear their lobby ready indicators, display the dealt cards, and wait for four new `ready` requests. No separate `gameState` event is sent. Earlier lobby events supplied player identities and seats. |
 | Ack | None. |
 | Errors | None. |
@@ -382,10 +405,10 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | The current turn holder chooses the facedown deck or the visible discard top. |
 | Payload | `{ source: "deck" \| "discard" }` |
 | Preconditions | The sender is seated and holds the current turn during `"active"` or `"finalRound"`. The turn is awaiting its one draw, with no drawn card or other action pending. The chosen source contains a card; the discard source is unavailable while the pile is empty, including on the first turn. |
-| Server effects | Remove exactly one card from the chosen source, set the sender's `drawnCard` and `drawnFrom`, reset `drawnCardRevealed` to false, and set `turnStep` to `"awaitingDrawnCardResolution"`. Drawing the discard top sets `discardPile.topMatchStatus` to `"exposed"` for the newly exposed older card, or null for an empty pile. Apply the [deck-refill rule](Game%20Rules.md#setup-and-memorization), including its low-deck retry condition. A rejected request changes no state. |
-| Resulting events | Send recipient-specific `cardDrawn` to all seated players. For a powered deck draw, then send owner-only `powerAvailable` without starting resolution. For a discard draw, send `discardPileUpdated` with the older top or `null`. A deck draw sends no pile update; refill has no separate event. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `INVALID_DRAW_SOURCE` for an unknown source; `DRAW_NOT_AVAILABLE` outside play, after this turn's draw, or while another action is unresolved; `NOT_YOUR_TURN` for a different seated player; `DISCARD_EMPTY` or `DECK_EMPTY` if the chosen source has no card, via `error` (Server to Player). |
+| Server effects | Remove exactly one card from the chosen source. For a discard pickup into an empty hand, add it facedown to slot 1 and advance once without discarding or offering a power. Otherwise set the sender's `drawnCard` and `drawnFrom`, reset `drawnCardRevealed` to false, and set `turnStep` to `"awaitingDrawnCardResolution"`. Drawing the discard top sets `discardPile.topMatchStatus` to `"exposed"` for the newly exposed older card, or null for an empty pile. Apply the [deck-refill rule](Game%20Rules.md#setup-and-memorization), including its low-deck retry condition. A rejected request changes no state. |
+| Resulting events | Send recipient-specific `cardDrawn` to all seated players. A powered deck draw includes the private offer in that event without starting resolution or blocking matching. For a discard draw, send `discardPileUpdated` with the older top or `null`. For automatic placement, then send `turnChanged`. A deck draw sends no pile update; refill has no separate event. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `INVALID_DRAW_SOURCE` for an unknown source; `DRAW_NOT_AVAILABLE` outside play, after this turn's draw, or while another action is unresolved; `NOT_YOUR_TURN` for a different seated player; `DISCARD_EMPTY` or `DECK_EMPTY` if the chosen source has no card. |
 
 ### `cardDrawn`
 
@@ -393,10 +416,10 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A `drawCard` request succeeds. |
-| Payload | A `CardDrawnNotice` with `playerId` equal to the drawer, required `source: "deck" \| "discard"`, and no `handSlotId`. Source is the same for every recipient. For a deck draw, the drawer receives `faceUp: true` and `cardId`; all other players receive `faceUp: false` without `cardId`. For a discard draw, every player receives `faceUp: true` and `cardId`. |
-| Preconditions | The server has removed one card from the chosen source and stored it as the drawer's pending card. |
-| Server effects | None; `drawCard` already changed the piles and pending draw. |
-| Resulting events | Clients show the card in the shared drawn-card area centered below the deck and discard piles until it is resolved. After a discard draw, `discardPileUpdated` follows to show the new top or `null` while retaining the pending card in the shared area; after a deck draw, no pile update follows. |
+| Payload | A `CardDrawnNotice` with `playerId` equal to the drawer, required `source: "deck" \| "discard"`, and no `handSlotId`. Source is the same for every recipient. The required `availablePower` field is non-null only for the drawer of a powered deck card. For a deck draw, the drawer receives `faceUp: true` and `cardId`; all other players receive `faceUp: false` without `cardId`. For a discard draw, every player receives `faceUp: true` and `cardId`. |
+| Preconditions | The server has removed one card from the chosen source and either placed it in the empty hand or stored it as the drawer's pending card. |
+| Server effects | None; `drawCard` already resolved the pickup or created a pending draw. |
+| Resulting events | For automatic placement, clients add the facedown hand card and keep the shared area empty through the pile update and turn change. For pending draws, clients show the card in the shared drawn-card area centered below the deck and discard piles until it is resolved. After a pending discard draw, `discardPileUpdated` follows to show the new top or `null` while retaining the pending card in the shared area; after a deck draw, no pile update follows. |
 | Ack | None. |
 | Errors | None. |
 
@@ -407,13 +430,13 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | The turn holder chooses to discard their pending deck-drawn card. |
+| Trigger | The turn holder chooses to discard an ordinary deck draw. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, and `turnStep === "awaitingDrawnCardResolution"`. Their `drawnCard` exists and `drawnFrom === "deck"`. |
-| Server effects | If the drawn card has a power, keep it in the sender's `drawnCard` with `drawnFrom: "deck"`, retain its power in `pendingPower`, set `pendingPowerStage` to `"awaitingChoice"`, and set `turnStep` to `"resolvingPower"`; do not change the discard pile or `drawnCardRevealed` yet. Otherwise move the card to the discard top, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and both pending-power fields, mark the new top `"eligible"`, and complete the turn. A rejected request changes no state. |
-| Resulting events | For a power card, send `powerResolutionStarted` (Server to All), then `powerAvailable` (Server to Player) to the turn holder. Matching is rejected until that power is completed or skipped and the card is discarded. For a non-power card, send `discardPileUpdated` (Server to All), then `turnChanged` or `finalMatchGraceStarted` after the last final turn. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `RESOLUTION_NOT_AVAILABLE` outside the resolution step; `NO_DRAWN_CARD` if no pending card exists; `MUST_SWAP_DISCARD_DRAW` if it came from discard, via `error` (Server to Player). |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, and `turnStep === "awaitingDrawnCardResolution"`. Their `drawnCard` has no power and `drawnFrom === "deck"`. |
+| Server effects | Move the card to the discard top, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and the `pendingPower` object, mark the new top `"eligible"`, and complete the turn. A rejected request changes no state. |
+| Resulting events | Send `discardPileUpdated` (Server to All), then `turnChanged` or `finalMatchGraceStarted` after the last final turn. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `RESOLUTION_NOT_AVAILABLE` outside the resolution step; `NO_DRAWN_CARD` if no pending card exists; `MUST_SWAP_DISCARD_DRAW` if it came from discard. A powered deck draw returns `POWER_CHOICE_REQUIRED` only to the requester and keeps the original offer, replacement options and turn intact. |
 
 ### `swapDrawnCard`
 
@@ -423,21 +446,21 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | The turn holder selects one of their hand slots to replace with the pending drawn card. |
 | Payload | `SelfSwap`, identifying the drawer's occupied target slot. |
 | Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, and `turnStep === "awaitingDrawnCardResolution"`. Their `drawnCard` exists. `target` identifies an existing hand slot owned by the sender. Either draw source is allowed. |
-| Server effects | Put `drawnCard` into the target slot and move the displaced card to the discard top. Clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, `pendingPower`, and `pendingPowerStage`; set `discardPile.topMatchStatus` to `"eligible"` for the displaced card and complete the turn, setting `turnStep` to `"awaitingDraw"` for the next player or null at round end. Neither the drawn card nor the displaced card grants a power through this swap. A rejected request changes no state. |
+| Server effects | Put `drawnCard` into the target slot and move the displaced card to the discard top. Clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`; set `discardPile.topMatchStatus` to `"eligible"` for the displaced card and complete the turn, setting `turnStep` to `"awaitingDraw"` for the next player or null at round end. Neither the drawn card nor the displaced card grants a power through this swap. A rejected request changes no state. |
 | Resulting events | Send `cardSwapped` (Server to All) with its `"drawn"` variant, then `discardPileUpdated` (Server to All) with the displaced card as the public top. Advance with `turnChanged`, or send `finalMatchGraceStarted` after the last final turn. The card in the target slot is displayed facedown after the swap. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `RESOLUTION_NOT_AVAILABLE`, `NO_DRAWN_CARD`, or `INVALID_TARGET` for a missing or non-owned hand slot, via `error` (Server to Player). |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `RESOLUTION_NOT_AVAILABLE`, `NO_DRAWN_CARD`, or `INVALID_TARGET` for a missing or non-owned hand slot. |
 
 ### `discardPileUpdated`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | The visible discard top changes when a card is drawn from the pile or added to it. |
+| Trigger | A discard draw or ordinary turn discard changes the pile. Winning matches update the visible top through `flipCard` and `matchResult` alone. |
 | Payload | `{ top: DiscardView \| null }`; `null` when the pile becomes empty. No buried cards or pile count are included. |
 | Preconditions | The server has already changed the discard pile. |
-| Server effects | None; the action that changed the pile sets its server-only `topMatchStatus`. An exposed older top cannot win a match; a new discard is eligible until its first correct match. |
-| Resulting events | Clients replace the displayed discard top. After a discard draw, this follows `cardDrawn` and retains the shared drawn-card display; after a drawn-card swap, it follows `cardSwapped`, which has cleared that display. A completed non-power discard clears the shared drawn-card display. After a power is completed or skipped, this update follows any power result: clients clear the held drawn-card display and end the public matching block before turn advancement. |
+| Server effects | None; the action that changed the pile sets its server-only `topMatchStatus`. An exposed older top cannot win a match; a new discard is eligible until its first correct match. The action clears `matchAttemptedBy` only for an ordinary turn discard. Exposed tops and winning matches preserve attempts. |
+| Resulting events | Clients replace the displayed discard top and reset local attempt allowances only when a new card is discarded, even if its face ID equals the previous top. A pile update following `cardDrawn` with `source: "discard"` exposes an older top or empties the pile and preserves allowances; distinguish these ordered event flows rather than comparing face IDs. After a discard draw, this follows `cardDrawn` and leaves the shared area unchanged, empty for automatic placement or occupied for a pending draw; after a drawn-card swap, it follows `cardSwapped`, which has cleared that display. A completed non-power discard clears the shared drawn-card display. After a power is completed or skipped, this update follows any power result: clients clear the held drawn-card display and end the public matching block before turn advancement. |
 | Ack | None. |
 | Errors | None. |
 
@@ -458,32 +481,6 @@ This index links to each event's complete definition; payloads appear only in th
 
 [Card values and powers](Game%20Rules.md#card-values-and-powers) defines effects and peek/swap choices. The tables specify stage validation, recipient visibility, and resolution ordering.
 
-### `powerResolutionStarted`
-
-| Field | Value |
-| --- | --- |
-| Direction | (Server to All) |
-| Trigger | Direct `usePower` starts resolution, or the retained `discardDrawnCard` path starts a powered deck discard. |
-| Payload | `PlayerNotice` identifying the turn holder, without the drawn card's face or power. |
-| Preconditions | The powered deck card remains held and `turnStep === "resolvingPower"`. Stage is `awaitingTargets` after direct activation or `awaitingChoice` after discard-start. |
-| Server effects | None; the triggering action already started resolution. |
-| Resulting events | Clients block matching and ordinary drawn-card actions through resolution. Direct activation next sends `powerCardRevealed`; discard-start next sends owner-only `powerAvailable`. |
-| Ack | None. |
-| Errors | None. |
-
-### `powerAvailable`
-
-| Field | Value |
-| --- | --- |
-| Direction | (Server to Player) |
-| Trigger | A powered deck draw succeeds, or the retained `discardDrawnCard` path starts its power. |
-| Payload | `{ power: Card.power }`; the non-null enum value from the held drawn card. |
-| Preconditions | The turn holder has a private powered deck card, either at `awaitingDrawnCardResolution` with null pending-power fields, or at `resolvingPower` / `awaitingChoice` with the matching pending power. |
-| Server effects | None. An offer after draw leaves replacement available and does not populate pending-power fields. |
-| Resulting events | Send only to the owner, after `cardDrawn` for an immediate offer or after `powerResolutionStarted` for the retained discard-start path. Show Use/Don't use automatically. Other players receive no prompt or private face. A pre-resolution offer is client display state; the reserved `GameStateView` shape does not establish implemented snapshot synchronization. |
-| Ack | None. |
-| Errors | None. |
-
 ### `usePower`
 
 | Field | Value |
@@ -491,11 +488,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The owner clicks Use or the held power card before selecting targets. |
 | Payload | `{}` |
-| Preconditions | The sender is seated and holds the turn during live play with a private powered deck draw. Either `turnStep === "awaitingDrawnCardResolution"` with null pending-power fields, or `turnStep === "resolvingPower"` with the matching `pendingPower` and `pendingPowerStage === "awaitingChoice"`. |
-| Server effects | Validate before mutation. Enter `resolvingPower`, retain the held power in `pendingPower`, set `drawnCardRevealed` to true and `pendingPowerStage` to `"awaitingTargets"`. Retain hands, piles, and turn; activation applies no effect. Rejections change no state. |
-| Resulting events | When activating directly from a draw, send `powerResolutionStarted` to seated players, then `powerCardRevealed`. For an already-started power, send only `powerCardRevealed`. Do not resend `powerAvailable`. Selection becomes available only after the reveal; no effect, discard, or advancement occurs yet. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for an unavailable power, wrong phase or stage, or duplicate activation, via `error` (Server to Player). A duplicate activation sends no second reveal. |
+| Preconditions | The sender is seated and holds the turn during live play with a private powered deck draw. The turn is at `awaitingDrawnCardResolution` with `pendingPower === null`. |
+| Server effects | Validate before mutation. Enter `resolvingPower`, create `pendingPower: { power, stage: "awaitingTargets" }` using the held card's power and set `drawnCardRevealed` to true. Retain hands, piles, and turn; activation applies no effect. Rejections change no state. |
+| Resulting events | Send one public `powerActivated` to all seated players. Only the drawer may choose targets or skip. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for an unavailable power, wrong phase or stage, or duplicate activation. A duplicate activation sends no second reveal. |
 
 ### `choosePowerTargets`
 
@@ -504,22 +501,22 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | After activation, clicking the final required valid target immediately submits the peek or jack swap pair, without confirmation. |
 | Payload | For 7/8 or 9/10: `{ peekTarget: HandSlotRef }`. For jack: `PlayerSwap`. For black queen/king: `{ peekTargets: HandSlotRef[] }` with exactly one/two distinct targets respectively. The client does not name the power or send card faces. |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower` is non-null, and `pendingPowerStage === "awaitingTargets"`. The held drawn card is already publicly revealed. Every target must identify a current hand slot. A 7/8 target belongs to the sender; a 9/10 target belongs to an opponent. Black queen/king peek targets may belong to any player, including the Cambio caller. A jack's swap targets must belong to different players; neither may belong to the caller during `"finalRound"`. |
-| Server effects | Validate the action and all targets before applying the effect. For a 7–10 or black queen/king peek, keep the held card and `pendingPower`, set `pendingPowerStage` to `"awaitingPeekDone"`, and leave `turnStep` as `"resolvingPower"`; no discard or turn advancement occurs until `finishPowerPeek`. For jack, exchange the two cards, then move the held card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, `pendingPower`, and `pendingPowerStage`, and complete the turn. Matching remains blocked throughout power resolution. A rejected request changes no state, preserves the public power card and target-selection stage, and sends only a requester error. |
-| Resulting events | The earlier activation already sent `powerCardRevealed`; do not send it again. For a 7–10 or black queen/king peek, send recipient-specific `powerPeekResult`; the power user keeps the peeked faces visible until clicking Done. No pile update or turn advancement occurs yet. For jack, send `cardSwapped` with `kind: "power"`, `discardPileUpdated`, and turn advancement or final grace. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase or stage; `INVALID_POWER_ACTION` for a payload shape that does not fit the pending power; `INVALID_TARGET_COUNT` for the wrong number of peek targets or a repeated black-king target; `INVALID_POWER_TARGET` for a missing slot or one with disallowed ownership; `SWAP_NOT_ALLOWED` for a same-player jack pair or a pair containing the Cambio caller during `"finalRound"`, via `error` (Server to Player). |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower` is non-null, and `pendingPower.stage === "awaitingTargets"`. The held drawn card is already publicly revealed. Every target must identify a current hand slot. A 7/8 target belongs to the sender; a 9/10 target belongs to an opponent. Black queen/king peek targets may belong to any player, including the Cambio caller. A jack's swap targets must belong to different players; neither may belong to the caller during `"finalRound"`. |
+| Server effects | Validate the action and all targets before applying the effect. For a 7–10 or black queen/king peek, keep the held card and `pendingPower.power`, set `pendingPower.stage` to `"viewingPeek"`, and leave `turnStep` as `"resolvingPower"`; no discard or turn advancement occurs until `finishPowerPeek`. For jack, exchange the two cards, then move the held card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, and complete the turn. Matching remains blocked throughout power resolution. A rejected request changes no state, preserves the public power card and target-selection stage, and returns a rejection acknowledgement. |
+| Resulting events | The earlier activation already sent `powerActivated`; do not send it again. For a 7–10 or black queen/king peek, send recipient-specific `powerPeekResult`; the power user keeps the peeked faces visible until clicking a revealed card. No pile update or turn advancement occurs yet. For jack, send `cardSwapped` with `kind: "power"`, `discardPileUpdated`, and turn advancement or final grace. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase or stage; `INVALID_POWER_ACTION` for a payload shape that does not fit the pending power; `INVALID_TARGET_COUNT` for the wrong number of peek targets or a repeated black-king target; `INVALID_POWER_TARGET` for a missing slot or one with disallowed ownership; `SWAP_NOT_ALLOWED` for a same-player jack pair or a pair containing the Cambio caller during `"finalRound"`. |
 
-### `powerCardRevealed`
+### `powerActivated`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A `usePower` activation succeeds, before any targets are selected. |
-| Payload | The same face-up `DrawnCardView` for every recipient, identifying the held power card without a hand-slot ID. |
-| Preconditions | `usePower` set `drawnCardRevealed` to true and `pendingPowerStage` to `"awaitingTargets"`. The card remains publicly revealed throughout target selection and any later peek or swap/skip stage. A rejected `usePower` does not reveal the card. |
+| Payload | `{ playerId, cardId, power }` for every seated player. The identifiers belong to the drawer and held face. The power is the non-null identifier from the held card. No hand slot or peek target is included. |
+| Preconditions | `usePower` set `drawnCardRevealed` to true and `pendingPower.stage` to `"awaitingTargets"`. The card remains publicly revealed throughout target selection and any later peek or swap/skip stage. A rejected `usePower` does not reveal the card. |
 | Server effects | None; `usePower` already authorized the public reveal independently of target validation. |
-| Resulting events | Clients display the card face in the shared drawn-card area below the piles. The power user may now select targets and send `choosePowerTargets`, or skip. No effect event follows until targets are submitted and accepted; the card stays public through any later peek or swap/skip choice. Other players receive no additional power prompt or message. `discardPileUpdated` eventually moves the card face to the discard top and clears the drawn-card display. This event does not represent a match attempt and is not followed by `matchResult`. |
+| Resulting events | Clients reveal the held card, block matching and ordinary actions, and open target selection for the owner in one transition. The power user may now select targets and send `choosePowerTargets`, or skip. No effect event follows until targets are submitted and accepted; the card stays public through any later peek or swap/skip choice. Other players receive no additional power prompt or message. `discardPileUpdated` eventually moves the card face to the discard top and clears the drawn-card display. This event does not represent a match attempt and is not followed by `matchResult`. |
 | Ack | None. |
 | Errors | None. |
 
@@ -530,11 +527,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The power user declines the available power before activation or during target selection, or declines the swap after finishing a black queen/king peek with `finishPowerPeek`. |
 | Payload | `{}` |
-| Preconditions | The seated turn holder has a powered deck card during live play, either offered at `awaitingDrawnCardResolution` with null pending-power fields and a private held card, or resolving at `awaitingChoice`, `awaitingTargets`, or (queen/king only) `awaitingSwap`. Skipping is unavailable during `awaitingPeekDone`. |
-| Server effects | Validate before mutation. Discard the held card, mark the new top eligible, clear drawn-card and pending-power fields, and complete the turn. Skipping an offer or `awaitingChoice` sends no separate reveal. Later skips retain the earlier reveal until discard. Rejections change no state. |
+| Preconditions | The seated turn holder has a powered deck card during live play, either offered at `awaitingDrawnCardResolution` with `pendingPower === null` and a private held card, or resolving at `awaitingTargets` or (queen/king only) `awaitingSwap`. Skipping is unavailable during `viewingPeek`. |
+| Server effects | Validate before mutation. Discard the held card, mark the new top eligible, clear drawn-card fields and set `pendingPower` to null, and complete the turn. Skipping an offer sends no separate reveal. Later skips retain the earlier reveal until discard. Rejections change no state. |
 | Resulting events | Send `discardPileUpdated`, then `turnChanged` for the next player or `finalMatchGraceStarted` after the last final turn. No separate skipped-power event is sent. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase, missing power, or wrong stage, via `error` (Server to Player). |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase, missing power, or wrong stage. |
 
 ### `powerPeekResult`
 
@@ -543,9 +540,9 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Server to All), with a separate payload per recipient. |
 | Trigger | A 7–10 or black queen/king `choosePowerTargets` request succeeds. |
 | Payload | `{ targets: CardView[] }` in requested order. Every recipient sees the targeted `playerId` and `handSlotId`. Only the power user receives `faceUp: true` and `cardId`; all other recipients receive `faceUp: false` with `cardId` omitted. |
-| Preconditions | The server has validated the current target slots and set `pendingPowerStage` to `"awaitingPeekDone"`. |
+| Preconditions | The server has validated the current target slots and set `pendingPower.stage` to `"viewingPeek"`. |
 | Server effects | None; `choosePowerTargets` left the held card and turn pending. |
-| Resulting events | `powerCardRevealed` has already shown everyone the held power card. Only the power user's client displays the authorized peeked faces and a Done button. Keep those faces visible until the user clicks Done and sends `finishPowerPeek`; do not automatically end the peek after an animation. Other clients may highlight the target slots but receive no card faces. A new `GameStateView` replaces temporary peeks with facedown baseline cards; its `powerPrompt.stage` still indicates that Done is required, but it does not repeat the peeked faces. Matching stays blocked. |
+| Resulting events | `powerActivated` has already shown everyone the held power card. Only the power user's client displays the authorized peeked faces as clickable cards. Keep those faces visible until the user clicks a revealed card (either one for a black king) and sends `finishPowerPeek`; do not automatically end the peek after an animation. Other clients may highlight the target slots but receive no card faces. A new `GameStateView` replaces temporary peeks with facedown baseline cards; its `powerPrompt.stage` still indicates that peek completion is required, but it does not repeat the peeked faces. Matching stays blocked. |
 | Ack | None. |
 | Errors | None. |
 
@@ -554,26 +551,26 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | The power user clicks Done after viewing the targets from `powerPeekResult`. |
+| Trigger | The power user clicks a revealed card (either one for a black king) after viewing the targets from `powerPeekResult`. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower` is `selfPeek`, `opponentPeek`, `onePeekSwap`, or `twoPeekSwap`, and `pendingPowerStage === "awaitingPeekDone"`. The held drawn card remains in the shared area below the piles. |
-| Server effects | For a 7–10, move the held power card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, `pendingPower`, and `pendingPowerStage`, then complete the turn. For a black queen/king, change `pendingPowerStage` to `"awaitingSwap"` while keeping the publicly revealed held card in the shared drawn-card area; do not discard or advance the turn. A rejected or duplicate request changes no state. |
-| Resulting events | For a 7–10, send `discardPileUpdated`, then `turnChanged` or `finalMatchGraceStarted` after the last final turn. For a black queen/king, send no separate event: the power user's client closes the peek display when it sends Done and offers `choosePowerSwap` or `skipPower`; matching remains blocked. If the server rejects Done, the client keeps or restores the Done prompt after `error`. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `POWER_NOT_AVAILABLE` outside the pending peek stage, including a duplicate request, via `error` (Server to Player). |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower.power` is `selfPeek`, `opponentPeek`, `onePeekSwap`, or `twoPeekSwap`, and `pendingPower.stage === "viewingPeek"`. The held drawn card remains in the shared area below the piles. |
+| Server effects | For a 7–10, move the held power card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, then complete the turn. For a black queen/king, change `pendingPower.stage` to `"awaitingSwap"` while keeping the publicly revealed held card in the shared drawn-card area; do not discard or advance the turn. A rejected or duplicate request changes no state. |
+| Resulting events | For a 7–10, send `discardPileUpdated`, then `turnChanged` or `finalMatchGraceStarted` after the last final turn. Acknowledge with `next: "turnComplete"`. For a black queen or king, send no separate event and acknowledge with `next: "awaitingSwap"`. Hide peeked faces immediately on submission. Only enable a fresh swap selection or Skip after the latter success. Restore the peek on rejection of this command only. |
+| Ack | Required `FinishPeekAck`. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `NOT_YOUR_TURN` for another seated player; `POWER_NOT_AVAILABLE` outside the pending peek stage, including a duplicate request. |
 
 ### `choosePowerSwap`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | After Done, the second valid fresh swap-card click immediately submits the pair, without confirmation. |
+| Trigger | After peek completion, the second valid fresh swap-card click immediately submits the pair, without confirmation. |
 | Payload | `PlayerSwap`. The pair need not include a peeked slot. |
-| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower` is a black queen/king power, and `pendingPowerStage === "awaitingSwap"`. Both slots still exist when this request is processed and belong to different players. During `"finalRound"`, neither slot may belong to the Cambio caller. Two opponents' cards may be swapped. |
-| Server effects | Exchange the cards in the referenced slots, then move the held drawn card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, `pendingPower`, and `pendingPowerStage`, and complete the turn. No match can remove a target slot between the peek and swap because matching is blocked throughout power resolution. A rejected swap leaves the held card, its public reveal, and pending power intact so the player can choose again or skip. |
+| Preconditions | The sender is seated, holds the turn during `"active"` or `"finalRound"`, `turnStep === "resolvingPower"`, `pendingPower.power` is a black queen/king power, and `pendingPower.stage === "awaitingSwap"`. Both slots still exist when this request is processed and belong to different players. During `"finalRound"`, neither slot may belong to the Cambio caller. Two opponents' cards may be swapped. |
+| Server effects | Exchange the cards in the referenced slots, then move the held drawn card to the discard top, mark it `"eligible"`, clear `drawnCard`, `drawnFrom`, `drawnCardRevealed`, and `pendingPower`, and complete the turn. No match can remove a target slot between the peek and swap because matching is blocked throughout power resolution. A rejected swap leaves the held card, its public reveal, and pending power intact so the player can choose again or skip. |
 | Resulting events | Send `cardSwapped` (Server to All) with its `"power"` variant, then `discardPileUpdated`, then `turnChanged` or `finalMatchGraceStarted` after the last final turn. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase or stage; `INVALID_POWER_ACTION` for a malformed pair; `INVALID_POWER_TARGET` for a missing slot; `SWAP_NOT_ALLOWED` for a same-player pair or a pair containing the Cambio caller during `"finalRound"`, via `error` (Server to Player). |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, or `POWER_NOT_AVAILABLE` for the wrong phase or stage; `INVALID_POWER_ACTION` for a malformed pair; `INVALID_POWER_TARGET` for a missing slot; `SWAP_NOT_ALLOWED` for a same-player pair or a pair containing the Cambio caller during `"finalRound"`. |
 
 ## Matching Events
 
@@ -586,22 +583,22 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | A seated player clicks one hand card, their own or another player's, to try matching the current discard top. |
 | Payload | `{ target: HandSlotRef }`; no card ID, rank, or discard ID. |
-| Preconditions | `phase` is `"active"` or `"finalRound"`; if the final grace has started, the request reaches the server before `finalMatchGraceDeadline`. `turnStep` is not `"resolvingPower"`. The discard pile has a top card and `target` identifies an existing hand slot. Matching is accepted during other live turn steps and while an opponent gift is pending. The server does not enforce a repeat-click cooldown. |
-| Server effects | Apply [matching, gift, and penalty rules](Game%20Rules.md#matching-gifts-and-penalties) against the current discard on receipt. Mark the first winning top `"matched"` and remove its target immediately. Record `pendingMatch` only for a required gift; preserve the interrupted turn state. Outcome names are defined in `Match` above. A rejected request changes no state. |
-| Resulting events | Send `flipCard` followed immediately by `matchResult` for each accepted attempt. A wrong result is followed by `penaltyCardDrawn` unless it aborts the game. A winning self-match needs no further event. A winning opponent match either prompts the matcher to give a card or, if they have none, immediately adds the opponent's penalty. Subsequent attempts are processed in server arrival order even after a win or during a pending gift. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`; `MATCH_NOT_AVAILABLE` outside live play, during `"resolvingPower"`, after the final grace deadline, or with no discard top; or `INVALID_MATCH_TARGET` for a malformed or missing slot, via `error` (Server to Player). No rejected attempt flips a card or adds a penalty. |
+| Preconditions | `phase` is `"active"` or `"finalRound"`; if the final grace has started, the request reaches the server before `finalMatchGraceDeadline`. `turnStep` is not `"resolvingPower"`. The discard pile has a top card and `target` identifies an existing hand slot. The sender must have no drawn card, including during a power offer, and must not be in `matchAttemptedBy`: only one accepted attempt per player is allowed between successive discards, regardless of the targeted slot. Other eligible players can match any hand during a pending draw or gift. |
+| Server effects | Apply [matching, gift, and penalty rules](Game%20Rules.md#matching-gifts-and-penalties) against the current discard on receipt. After all validation succeeds, atomically record the sender in `matchAttemptedBy` before resolving the outcome; every accepted outcome consumes the allowance, including `ineligible`. Move the first winning target onto the discard pile, mark the new top `"matched"`, and retry refill. Preserve attempts and the interrupted turn. Record `pendingMatch` only for a required gift; preserve the interrupted turn state. Outcome names are defined in `Match` above. A rejected request changes no state. |
+| Resulting events | Send `flipCard` followed immediately by `matchResult` for each accepted attempt. A wrong result is followed by `penaltyCardDrawn` unless it aborts the game. A winning self-match needs no further event. A winning opponent match either prompts the matcher to give a card or, if they have none, immediately adds the opponent's penalty. Subsequent attempts from other players with an unused allowance are processed in server arrival order even after a win or during a pending gift. Another request from a player whose allowance is consumed is rejected without a second flip or penalty. |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`; `MATCH_NOT_AVAILABLE` outside live play, while the sender holds a drawn card, during `"resolvingPower"`, after the final grace deadline, with no discard top, or when the sender has already made an accepted attempt since the most recent discard; or `INVALID_MATCH_TARGET` for a malformed or missing slot. No rejected attempt flips a card or adds a penalty. |
 
 ### `flipCard`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | An `attemptMatch` request passes phase, power-stage, target, and top-card validation. |
+| Trigger | An `attemptMatch` request passes phase, power-stage, per-player attempt allowance, target, and top-card validation. |
 | Payload | `CardView` for the attempted hand slot, with `faceUp: true` and `cardId` for every recipient. |
 | Preconditions | The server has captured the attempted card and its comparison with the discard top at receipt. This includes correct, wrong, later same-rank, and exposed-top attempts. |
 | Server effects | None; `attemptMatch` already determined the outcome. The reveal is temporary and does not set stored hand visibility. |
-| Resulting events | Clients show the authorized card face after this event and animate the flip locally. `matchResult` follows immediately, without waiting for the animation. The client disables repeated clicks on the card during its animation. A later `GameStateView` returns an occupied slot to its facedown baseline unless the round is over. |
+| Resulting events | Clients use this face only for the temporary hand reveal. Its lifetime has no effect on result processing. `matchResult` follows immediately, without waiting for the animation. The attempting client keeps all match actions disabled after acceptance until a new discard, regardless of animation completion; other players retain their own unused allowances. A later `GameStateView` returns an occupied slot to its facedown baseline unless the round is over. |
 | Ack | None. |
 | Errors | None. |
 
@@ -611,10 +608,10 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | The server resolves each accepted match attempt immediately after `flipCard`. |
-| Payload | `Match`: `target`, `whoFlipped`, `outcome`, and `giftRequired`. `"won"` identifies the one first correct attempt; `"sameRankNoEffect"` is a later correct attempt on that discard; `"wrong"` owes a penalty; `"ineligible"` is a flip against an older top exposed by a discard draw. `giftRequired` is true only when an opponent match won and the matcher has a card to give after removal. |
+| Payload | `Match`: `target`, `whoFlipped`, `outcome`, and `giftRequired`, plus `discardTop` only for `"won"`. `"won"` identifies the one first correct attempt; `"sameRankNoEffect"` is a later correct attempt on that discard; `"wrong"` owes a penalty; `"ineligible"` is a flip against an older top exposed by a discard draw. `giftRequired` is true only when an opponent match won and the matcher has a card to give after removal. |
 | Preconditions | A `flipCard` was sent for this attempt; the result follows immediately. |
 | Server effects | None; `attemptMatch` has already applied the [matching rules](Game%20Rules.md#matching-gifts-and-penalties) immediately. A required addition above eight disconnects that player and aborts; an unavailable mandatory penalty aborts with `SERVER_ERROR`. |
-| Resulting events | For each `"wrong"`, send `penaltyCardDrawn` after its result if the penalty succeeds. A winning opponent result with `giftRequired: true` prompts only `whoFlipped` to send `chooseCardToGive`; other players may still attempt matches. After the choice, `cardGiven` and `penaltyCardDrawn` follow. If no gift is possible, send only `penaltyCardDrawn`. For a self-match, clients remove `target` on the winning result. Later same-rank and ineligible results only end the local reveal. Turn actions resume after any required gift and penalty; if the final grace deadline has passed, scoring waits for them. |
+| Resulting events | For each `"wrong"`, send `penaltyCardDrawn` after its result if the penalty succeeds. A winning opponent result with `giftRequired: true` prompts only `whoFlipped` to send `chooseCardToGive`; other players with an unused allowance may still attempt one match. The winning matcher has consumed their allowance and cannot attempt another before a new discard. After the choice, `cardGiven` and `penaltyCardDrawn` follow. If no gift is possible, send only `penaltyCardDrawn`. For every win, clients remove `target` and display `matchResult.discardTop`. Process every valid result even if the local reveal is missing or expired. No `discardPileUpdated` follows a match. Preserve pending draws, power offers and previous attempts. Non-winning results leave the discard unchanged. All accepted results consume the attempt of the matcher independently of the reveal. Turn actions resume after any required gift and penalty; if the final grace deadline has passed, scoring waits for them. |
 | Ack | None. |
 | Errors | None. |
 
@@ -625,11 +622,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | The winner of a correct opponent match has seen the immediate `matchResult` with `giftRequired: true` and chooses one of their current hand cards. |
 | Payload | `{ target: HandSlotRef }`; no match ID is needed because turn actions are paused and at most one winning gift can be pending. |
-| Preconditions | `pendingMatch` is `"awaitingGift"`; the sender is its winning matcher; `target` is an existing slot in that matcher's own current hand. Matching attempts remain available while this choice waits, until any final grace deadline. |
+| Preconditions | `pendingMatch` is `"awaitingGift"`; the sender is its winning matcher; `target` is an existing slot in that matcher's own current hand. Other players with an unused allowance may attempt one match while this choice waits, until any final grace deadline. The winning matcher cannot attempt again but must complete the gift. Gift and penalty events do not reset allowances. |
 | Server effects | Revalidate the chosen card, recipient capacity for both additions, and deck penalty availability (including refill) against current state; intervening wrong flips may have added cards. Reject an invalid slot without changes. Capacity/deck failure aborts through overflow or `SERVER_ERROR` without a partial transfer. Otherwise apply the [gift and automatic penalty](Game%20Rules.md#matching-gifts-and-penalties), gift first into the lowest vacant slot, then the facedown penalty into the next vacancy, and clear `pendingMatch`. |
 | Resulting events | Send `cardGiven`, then `penaltyCardDrawn`; resume the interrupted turn, start final grace after the last final turn, or complete scoring if the grace deadline has passed. On an abort, send the established `playerDisconnected`/`gameAborted` or `gameAborted` `SERVER_ERROR` flow instead of a partial gift or penalty event. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `GIFT_NOT_AVAILABLE` when no gift from this matcher is pending, or `INVALID_GIFT_TARGET` for a malformed, missing, or non-owned slot, via `error` (Server to Player). |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `GIFT_NOT_AVAILABLE` when no gift from this matcher is pending, or `INVALID_GIFT_TARGET` for a malformed, missing, or non-owned slot. |
 
 ### `cardGiven`
 
@@ -684,8 +681,8 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Preconditions | The sender is seated, holds the turn, `phase === "active"`, `turnStep` is non-null, `cambioCalledBy` is null, and no opponent gift is pending. A pending draw or power does not prevent the call. |
 | Server effects | Set `cambioCalledBy` to the sender and their `calledCambio` to true. Keep `phase`, `turn`, `turnStep`, drawn card, pending power, and discard state unchanged. The caller must finish this turn and will not receive another. A rejected request changes no state. |
 | Resulting events | Send `cambioCalled` (Server to All) immediately. Continue the caller's current draw or power flow; after that turn and any pending gift settle, set `phase` to `"finalRound"` and send `turnChanged` for the next clockwise player. |
-| Ack | None. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CAMBIO_NOT_AVAILABLE` outside an unresolved `"active"` turn, `CAMBIO_ALREADY_CALLED` if any caller is recorded, or the shared `MATCH_RESOLVING`, via `error` (Server to Player). |
+| Ack | Required `CommandAck`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CAMBIO_NOT_AVAILABLE` outside an unresolved `"active"` turn, `CAMBIO_ALREADY_CALLED` if any caller is recorded, or the shared `MATCH_RESOLVING`. |
 
 ### `cambioCalled`
 
@@ -709,7 +706,7 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Payload | `{ durationMs: 1000 }`. |
 | Preconditions | `phase === "finalRound"`, all three non-callers have finished one final turn, and no turn action or gift is pending. |
 | Server effects | The turn-completion logic has set `turn` and `turnStep` to null and `finalMatchGraceDeadline` to one second after server start of this grace. `phase` remains `"finalRound"`. |
-| Resulting events | Clients disable turn controls and show the final matching chance. The countdown is advisory: the server accepts `attemptMatch` only when received before its deadline and resolves each accepted attempt immediately. At the deadline, stop accepting new attempts; after any outstanding gift and automatic penalty settle, send `roundOver` then `gameOver`. No `turnChanged` is sent for the caller. |
+| Resulting events | Clients disable turn controls and show the final matching chance. The countdown is advisory: the server accepts `attemptMatch` only from a player with an unused allowance and when received before its deadline, and resolves each accepted attempt immediately. Starting grace does not reset allowances. At the deadline, stop accepting new attempts; after any outstanding gift and automatic penalty settle, send `roundOver` then `gameOver`. No `turnChanged` is sent for the caller. |
 | Ack | None. |
 | Errors | None. |
 
@@ -721,7 +718,7 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Trigger | The final grace deadline has passed and any gift from a match accepted before it has settled. |
 | Payload | `GameStateView` with `phase: "roundOver"`, every hand card face up with `cardId`, `scores` for all four players in seat order, and `winners` in seat order. `turnPlayerId`, `turnStep`, `powerPrompt`, `matchStage`, and `giftPrompt` are null; `matchingAllowed` and `finalMatchGraceActive` are false. |
 | Preconditions | Cambio was called, the caller finished their turn, the other three players each finished one final turn, and no accepted match remains unsettled. |
-| Server effects | Before sending, calculate totals and winners using [scoring and tie rules](Game%20Rules.md#cambio-final-grace-and-scoring), store `Player.score` and seat-ordered `GameState.winners`, and set phase to `"roundOver"`. Clear turn, pending draw/power/match state, reveal flags, and `finalMatchGraceDeadline`; preserve final hands/results as specified by the [model invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle). |
+| Server effects | Before sending, calculate totals and winners using [scoring and tie rules](Game%20Rules.md#cambio-final-grace-and-scoring), store `Player.score` and seat-ordered `GameState.winners`, and set phase to `"roundOver"`. Clear turn, pending draw/power/match state, `matchAttemptedBy`, reveal flags, and `finalMatchGraceDeadline`; preserve final hands/results as specified by the [model invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle). |
 | Resulting events | Clients replace temporary reveals with the full hand and score display. Send `gameOver` next with the same winners. No further turn or match action is accepted; a later disconnect updates connection indicators without clearing the result. |
 | Ack | None. |
 | Errors | None. |
@@ -739,7 +736,7 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Ack | None. |
 | Errors | None. |
 
-## State Sync & Error Events
+## State Sync
 
 ### `gameState`
 
@@ -752,17 +749,4 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Server effects | None. |
 | Resulting events | None. If used in a future pass, clients would replace their baseline display and any temporary local reveals with the received view. |
 | Ack | None. |
-| Errors | None. |
-
-### `error`
-
-| Field | Value |
-| --- | --- |
-| Direction | (Server to Player), sent only to the socket that submitted the rejected action. |
-| Trigger | The server rejects any client action under that action's `Errors` conditions, including `joinRoom`. |
-| Payload | `{ code: string, message: string }`; `code` is one of the client-action codes listed in Conventions, and `message` is readable text that does not disclose hidden card information. |
-| Preconditions | A client action was received and failed validation. A rejected `joinRoom` does not require the socket to have a room seat. |
-| Server effects | None; the rejected action changes no game state. |
-| Resulting events | The requesting client may display the message and keep its current authorized view. No public event or success event follows from the rejected action. A rejected `joinRoom` receives no success acknowledgment. |
-| Ack | None; only a successful `joinRoom` uses an acknowledgment. |
 | Errors | None. |

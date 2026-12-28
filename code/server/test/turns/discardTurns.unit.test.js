@@ -27,7 +27,7 @@ test('discard draws expose an older top or empty pile, remain public, and requir
     assert.equal(state.discardPile.cards.at(-1), older);
     assert.equal(state.discardPile.topMatchStatus, older ? 'exposed' : null);
     for (const recipient of state.players) {
-      assert.deepEqual(toDrawnCardView(player, recipient.id), { playerId: 'p4', source: 'discard', faceUp: true, cardId: top.cardId });
+      assert.deepEqual(toDrawnCardView(player, recipient.id), { playerId: 'p4', source: 'discard', faceUp: true, availablePower: null, cardId: top.cardId });
     }
     reject(state, () => discardDrawnCard(state, 'p4'), 'MUST_SWAP_DISCARD_DRAW');
     for (const source of ['deck', 'discard']) reject(state, () => drawCard(state, 'p4', { source }), 'DRAW_NOT_AVAILABLE');
@@ -43,7 +43,6 @@ test('discard draws expose an older top or empty pile, remain public, and requir
     assert.equal(player.drawnFrom, null);
     assert.equal(player.drawnCardRevealed, false);
     assert.equal(state.pendingPower, null);
-    assert.equal(state.pendingPowerStage, null);
     reject(state, () => swapDrawnCard(state, 'p4', { target: { playerId: 'p4', handSlotId: 1 } }), 'NOT_YOUR_TURN');
     assert.equal(allCards(state).length, 108);
     assert.deepEqual(new Set(allCards(state)), originals);
@@ -55,13 +54,15 @@ test('discard draw guards reject without changing state', () => {
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DISCARD_EMPTY');
   reject(state, () => drawCard(state, 'outsider', { source: 'discard' }), 'NOT_IN_ROOM');
   reject(state, () => drawCard(state, 'p2', { source: 'discard' }), 'NOT_YOUR_TURN');
-  state.phase = 'deal';
-  reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
+  for (const phase of ['lobby', 'memorization']) {
+    state.phase = phase;
+    reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
+  }
   state.phase = 'active';
   state.pendingMatch = { matcherPlayerId: 'p2', recipientPlayerId: 'p3', stage: 'awaitingGift' };
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'MATCH_RESOLVING');
   state.pendingMatch = null;
-  state.pendingPower = 'selfPeek';
+  state.pendingPower = { power: 'selfPeek', stage: 'awaitingTargets' };
   reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DRAW_NOT_AVAILABLE');
 });
 
@@ -91,6 +92,39 @@ test('discard draws retry low-deck refill while preserving the exposed top and p
   }
 });
 
+test('empty-hand pickups conserve cards, skip powers and wrap seats even during refill', () => {
+  for (const count of [1, 4]) {
+    const state = activeGame();
+    const player = state.players.find(player => player.id === 'p4');
+    state.turn = player.id;
+    player.hand = [];
+    const [power] = state.deck.cards.splice(state.deck.cards.findIndex(card => card.power), 1);
+    state.discardPile.cards = [...state.deck.cards.splice(0, count - 1), power];
+    state.deck.cards = state.deck.cards.slice(-2);
+    const originals = allCards(state);
+    drawCard(state, player.id, { source: 'discard' }, () => 0);
+    assert.deepEqual(player.hand, [{ handSlotId: 1, card: power }]);
+    assert.ok(power.power);
+    assert.equal(state.pendingPower, null);
+    assert.equal(state.turn, 'p1');
+    assert.equal(state.deck.cards.length, count === 1 ? 2 : 3);
+    assert.equal(state.discardPile.topMatchStatus, count === 1 ? null : 'exposed');
+    assert.equal(allCards(state).length, originals.length);
+    assert.deepEqual(new Set(allCards(state)), new Set(originals));
+  }
+});
+
+test('an empty hand still permits a pending deck draw and rejects an empty discard', () => {
+  const state = activeGame();
+  state.players[0].hand = [];
+  reject(state, () => drawCard(state, 'p1', { source: 'discard' }), 'DISCARD_EMPTY');
+  const card = state.deck.cards.at(-1);
+  drawCard(state, 'p1', { source: 'deck' });
+  assert.equal(state.players[0].drawnCard, card);
+  assert.equal(state.players[0].hand.length, 0);
+  assert.equal(state.turnStep, 'awaitingDrawnCardResolution');
+});
+
 test('each discard-drawn power replaces without activation or metadata changes', () => {
   for (const power of ['selfPeek', 'opponentPeek', 'blindSwap', 'onePeekSwap', 'twoPeekSwap']) {
     const state = activeGame();
@@ -98,12 +132,14 @@ test('each discard-drawn power replaces without activation or metadata changes',
     const [card] = state.deck.cards.splice(index, 1);
     state.discardPile.cards.push(card);
     drawCard(state, 'p1', { source: 'discard' });
+    for (const recipient of state.players) {
+      assert.equal(toDrawnCardView(state.players[0], recipient.id).availablePower, null);
+    }
     reject(state, () => discardDrawnCard(state, 'p1'), 'MUST_SWAP_DISCARD_DRAW');
     swapDrawnCard(state, 'p1', { target: { playerId: 'p1', handSlotId: 1 } });
     assert.equal(state.players[0].hand[0].card, card);
     assert.equal(card.power, power);
     assert.equal(state.pendingPower, null);
-    assert.equal(state.pendingPowerStage, null);
     assert.equal(state.turn, 'p2');
   }
 });

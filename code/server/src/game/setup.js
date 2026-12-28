@@ -2,8 +2,8 @@
 import { DomainError } from './domainError.js';
 import { createDeck, shuffleDeck } from './deck.js';
 import { resetSetup } from './state.js';
-import { isUndealtLobby, isMemorization, isAllReady } from './selectors.js';
-import { SEATS, playersInSeatOrder } from './seats.js';
+import { isUndealtLobby, canConfirmMemorization, hasFullTable, isAllReady } from './selectors.js';
+import { playersInSeatOrder } from './seats.js';
 /** @typedef {import('./types.js').GameState} GameState */
 
 /** Mark a seated player ready once in either setup stage; active readiness is unavailable.
@@ -14,7 +14,7 @@ export function readyPlayer(state, id) {
   if (!player) {
     throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
   }
-  if (!isUndealtLobby(state) && !isMemorization(state)) {
+  if (!isUndealtLobby(state) && !canConfirmMemorization(state)) {
     throw new DomainError('READY_NOT_AVAILABLE', 'Ready is not available right now.');
   }
   if (player.isReady) return false;
@@ -47,9 +47,7 @@ export function unreadyPlayer(state, id) {
  * @returns {boolean}
  */
 export function dealIfReady(state, random = Math.random, prepareDeck) {
-  if (!isUndealtLobby(state) || state.players.length !== 4
-    || !state.players.every(player => player.connected && player.isReady)
-    || !SEATS.every(seat => state.players.some(player => player.seatId === seat))) {
+  if (!isUndealtLobby(state) || !hasFullTable(state) || !isAllReady(state)) {
     return false;
   }
 
@@ -67,6 +65,7 @@ export function dealIfReady(state, random = Math.random, prepareDeck) {
       player.hand.push({ handSlotId, card });
     }
   }
+  state.phase = 'memorization';
   return true;
 }
 
@@ -76,7 +75,7 @@ export function dealIfReady(state, random = Math.random, prepareDeck) {
  * @returns {boolean}
  */
 export function startPlayIfReady(state, random = Math.random) {
-  if (!isMemorization(state) || !state.players.every(player => player.connected && player.isReady)) return false;
+  if (!canConfirmMemorization(state) || !isAllReady(state)) return false;
   const players = playersInSeatOrder(state.players);
   const starter = players[Math.floor(random() * players.length)];
   state.phase = 'active';

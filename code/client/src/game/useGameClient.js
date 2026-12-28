@@ -18,7 +18,6 @@ export function useGameClient(socket) {
   const dispatch = useCallback(action => {
     const next = gameClientReducer(session.current.state, action);
     session.current.state = next;
-    session.current.turnPending = next.turnPending;
     setState(next);
   }, []);
   const { view, permissions } = selectGameClient(state);

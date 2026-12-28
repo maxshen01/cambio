@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { App } from '../../src/App.jsx';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, startPower, cards } from '../helpers/powerClient.js';
+import { offerPower, activation, cards } from '../helpers/powerClient.js';
 
 async function board() {
   const socket = new FakeSocket();
@@ -13,11 +13,11 @@ async function board() {
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
   await user.click(screen.getByRole('button', { name: 'Join lobby' }));
-  act(() => activatePowerClient(socket));
+  act(() => offerPower(socket, 'p1', 'blindSwap'));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
-  act(() => startPower(socket, 'p1', 'blindSwap'));
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 11 }));
+  act(() => socket.receive('powerActivated', activation('blindSwap')));
+  act(() => socket.accept());
   return { socket, user };
 }
 const hand = seat => within(screen.getByRole('listitem', { name: `Seat ${seat}` }));
@@ -63,12 +63,12 @@ it('selects only a different-player pair, supports first-card deselection, and s
   await user.keyboard(' ');
   fireEvent.click(target(3)); fireEvent.click(target(1));
   expect(socket.emissions.filter(e => e.event === 'choosePowerTargets')).toEqual([
-    { event: 'choosePowerTargets', payload: { first: { playerId: 'p2', handSlotId: 1 }, second: { playerId: 'p3', handSlotId: 1 } }, ack: undefined },
+    { event: 'choosePowerTargets', payload: { first: { playerId: 'p2', handSlotId: 1 }, second: { playerId: 'p3', handSlotId: 1 } }, ack: expect.any(Function) },
   ]);
   expect(selections()).toHaveLength(2);
   expect(target(1)).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
+  expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Choose again' }));
   expect(selections()).toHaveLength(0);
   expect(target(1)).toBeEnabled();
   expect(screen.getByRole('img', { name: /Drawn card for Player 1/ })).toBeVisible();
@@ -96,8 +96,7 @@ it.each(['abort', 'disconnect'])('clears selected cards and ignores late power e
   act(() => {
     if (reason === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players: [] } });
     else socket.receive('disconnect', 'transport close');
-    socket.receive('powerAvailable', { power: 'blindSwap' });
-    socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 11 });
+    socket.receive('powerActivated', activation('blindSwap'));
   });
   expect(selections()).toHaveLength(0);
   expect(screen.queryByRole('button', { name: 'Confirm selection' })).not.toBeInTheDocument();

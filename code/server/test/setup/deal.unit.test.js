@@ -9,6 +9,7 @@ import { toDealView } from '../../src/game/views/dealView.js';
 
 function readyRoom() {
   const state = createGameState();
+  assert.equal(state.phase, 'lobby');
   for (let seat = 1; seat <= 4; seat++) {
     joinPlayer(state, { id: String(seat), displayName: `Player ${seat}` }).isReady = true;
   }
@@ -25,8 +26,7 @@ test('a new deal clears every stale setup field and deals from the top in four s
   Object.assign(state, {
     deck: { cards: createDeck() },
     discardPile: { cards: createDeck().slice(0, 2), topMatchStatus: 'matched' },
-    turn: '1', turnStep: 'resolvingPower', pendingPower: 'selfPeek',
-    pendingPowerStage: 'awaitingPeekDone',
+    turn: '1', turnStep: 'resolvingPower', pendingPower: { power: 'selfPeek', stage: 'viewingPeek' },
     pendingMatch: { matcherPlayerId: '1', recipientPlayerId: '2', stage: 'awaitingGift' },
     cambioCalledBy: '1', finalMatchGraceDeadline: 1234, winners: ['1'],
   });
@@ -42,7 +42,7 @@ test('a new deal clears every stale setup field and deals from the top in four s
       score: 0, calledCambio: false, connected: true, isReady: false,
     });
   }
-  assert.deepEqual({ ...state, players: [] }, { ...createGameState(), deck: { cards: ordered.slice(0, 92) } });
+  assert.deepEqual({ ...state, players: [] }, { ...createGameState(), phase: 'memorization', deck: { cards: ordered.slice(0, 92) } });
   const allCards = [...state.deck.cards, ...players.flatMap(player => player.hand.map(slot => slot.card))];
   assert.equal(new Set(allCards).size, 108);
   const before = structuredClone(state);
@@ -58,6 +58,7 @@ test('dealing requires exactly four connected, uniquely seated, ready players in
     state => { state.players[0].connected = false; },
     state => { state.players[0].seatId = 2; },
     state => { state.players[0].seatId = 5; },
+    state => { state.phase = 'memorization'; },
     state => { state.phase = 'active'; },
     state => { state.players[0].hand = [{ handSlotId: 1, card: createDeck()[0] }]; },
   ]) {

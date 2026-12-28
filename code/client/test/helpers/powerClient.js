@@ -7,33 +7,44 @@ export const players = [1, 2, 3, 4].map(seatId => ({
 export const cards = players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({
   playerId: player.playerId, handSlotId, faceUp: false,
 })));
-export const powerEvents = ['powerResolutionStarted', 'powerAvailable', 'powerCardRevealed', 'powerPeekResult'];
+export const powerEvents = ['powerActivated', 'powerPeekResult'];
 export const peek = { targets: [{ playerId: 'p1', handSlotId: 2, faceUp: true, cardId: 12 }] };
 
-export function powerClientState(localId = 'p1') {
+// Skip setup for isolated transitions, starting before the current player's draw.
+export function activeClientState(localId = 'p1') {
+  const { seatId } = players.find(player => player.playerId === localId);
   return {
-    ...initialGameClientState(true), identity: { playerId: localId, seatId: localId === 'p1' ? 1 : 2 },
+    ...initialGameClientState(true), identity: { playerId: localId, seatId },
     players: structuredClone(players), stage: 'active', turnPlayerId: 'p1', cards: structuredClone(cards),
-    drawnCard: localId === 'p1' ? { playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 }
-      : { playerId: 'p1', source: 'deck', faceUp: false },
     discardTop: { cardId: 4 },
   };
 }
 
-export function activatePowerClient(socket, localId = 'p1') {
-  socket.emissions.find(entry => entry.event === 'joinRoom').ack({ playerId: localId, seatId: localId === 'p1' ? 1 : 2 });
+const powerFaces = { selfPeek: 7, opponentPeek: 9, blindSwap: 11, onePeekSwap: 12, twoPeekSwap: 13 };
+
+export function powerDraw(power = 'selfPeek', localId = 'p1') {
+  return localId === 'p1'
+    ? { playerId: 'p1', source: 'deck', faceUp: true, cardId: powerFaces[power], availablePower: power }
+    : { playerId: 'p1', source: 'deck', faceUp: false, availablePower: null };
+}
+
+export function activation(power = 'selfPeek') {
+  return { playerId: 'p1', cardId: powerFaces[power], power };
+}
+
+// Inject a joined board and an offered draw for focused interaction tests.
+export function offerPower(socket, localId = 'p1', power = 'selfPeek') {
   socket.receive('playerJoined', { players });
+  const { seatId } = players.find(player => player.playerId === localId);
+  socket.emissions.find(entry => entry.event === 'joinRoom').ack({ ok: true, playerId: localId, seatId });
   socket.receive('dealComplete', { cards });
   socket.receive('turnChanged', { playerId: 'p1' });
-  socket.receive('cardDrawn', powerClientState(localId).drawnCard);
+  socket.receive('cardDrawn', powerDraw(power, localId));
 }
 
-export function startPower(socket, localId = 'p1', power = 'selfPeek') {
-  socket.receive('powerResolutionStarted', { playerId: 'p1' });
-  if (localId === 'p1') socket.receive('powerAvailable', { power });
-}
-
-export function revealPeek(socket) {
-  socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 });
-  socket.receive('powerPeekResult', peek);
+// Start at a visible self-peek without submitting the preceding commands.
+export function revealPeek(socket, localId = 'p1') {
+  socket.receive('powerActivated', activation());
+  socket.receive('powerPeekResult', localId === 'p1' ? peek
+    : { targets: [{ playerId: 'p1', handSlotId: 2, faceUp: false }] });
 }

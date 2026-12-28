@@ -1,23 +1,13 @@
-// Client power rules shared by presentation, selection, and request validation.
+// Apply shared power rules to client prompts and locally visible hand slots.
+import { powerDefinitions } from '../../../shared/powerDefinitions.js';
+
 /**
- * @typedef {import('../../../shared/protocol.js').PowerAvailable['power']} Power
+ * @typedef {import('../../../shared/powerDefinitions.js').Power} Power
  * @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef
  * @typedef {import('./gameClientState.js').PowerPrompt} PowerPrompt
- * @typedef {Readonly<{ kind: 'peek' | 'swap', count: 1 | 2, ownership: 'self' | 'opponent' | 'any' }>} SelectionPolicy
- * @typedef {Readonly<{ initial: SelectionPolicy, postPeekSwap: boolean }>} PowerDefinition
+ * @typedef {import('../../../shared/powerDefinitions.js').SelectionPolicy} SelectionPolicy
+ * @typedef {import('../../../shared/powerDefinitions.js').PowerDefinition} PowerDefinition
  */
-
-/** Every swap selects two cards from different players. @type {SelectionPolicy} */
-const swapPolicy = { kind: 'swap', count: 2, ownership: 'any' };
-
-/** @type {Readonly<Record<Power, PowerDefinition>>} */
-const powerDefinitions = {
-  selfPeek: { initial: { kind: 'peek', count: 1, ownership: 'self' }, postPeekSwap: false },
-  opponentPeek: { initial: { kind: 'peek', count: 1, ownership: 'opponent' }, postPeekSwap: false },
-  blindSwap: { initial: swapPolicy, postPeekSwap: false },
-  onePeekSwap: { initial: { kind: 'peek', count: 1, ownership: 'any' }, postPeekSwap: true },
-  twoPeekSwap: { initial: { kind: 'peek', count: 2, ownership: 'any' }, postPeekSwap: true },
-};
 
 /** Unknown powers never inherit another power's rules.
  * @param {string | null | undefined} power
@@ -34,7 +24,7 @@ export function getPowerDefinition(power) {
 export function getPowerSelectionPolicy(prompt) {
   const definition = getPowerDefinition(prompt?.power);
   if (!definition) return null;
-  return prompt?.stage === 'awaitingSwap' ? (definition.postPeekSwap ? swapPolicy : null) : definition.initial;
+  return prompt?.stage === 'awaitingSwap' ? definition.postPeekSwap : definition.initial;
 }
 
 /** Slot numbers are unique only within one player's hand.
@@ -48,7 +38,9 @@ export function sameSlot(first, second) {
  * @param {SelectionPolicy} policy @param {string} playerId @param {string} ownerId
  */
 export function allowsPowerTargetOwner(policy, playerId, ownerId) {
-  return policy.ownership === 'any' || (policy.ownership === 'self' ? playerId === ownerId : playerId !== ownerId);
+  if (policy.ownership === 'self') return playerId === ownerId;
+  if (policy.ownership === 'opponent') return playerId !== ownerId;
+  return true;
 }
 
 /** Validate one candidate against current occupancy and ownership.
@@ -67,5 +59,5 @@ export function isPowerTargetAllowed(policy, target, cards, ownerId) {
 export function isValidPowerSelection(policy, targets, cards, ownerId) {
   if (!policy || targets.length !== policy.count || !targets.every(target => isPowerTargetAllowed(policy, target, cards, ownerId))) return false;
   if (targets.some((target, index) => targets.slice(0, index).some(previous => sameSlot(previous, target)))) return false;
-  return policy.kind !== 'swap' || targets[0].playerId !== targets[1].playerId;
+  return policy.ownership !== 'differentPlayers' || targets[0].playerId !== targets[1].playerId;
 }

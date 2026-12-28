@@ -23,7 +23,7 @@ test('unexpected join failure after mutation resets the injected room and suppre
     socket.emit('disconnect', 'server namespace disconnect');
   });
 
-  assert.doesNotThrow(() => socket.emit('joinRoom', { displayName: 'Alice' }));
+  assert.doesNotThrow(() => socket.emit('joinRoom', { displayName: 'Alice' }, () => assert.fail('Unexpected acknowledgement during recovery')));
   assert.equal(server.gameState, gameState);
   assert.deepEqual(gameState, createGameState());
   assert.equal(cleanupCount, 1);

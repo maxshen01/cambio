@@ -2,8 +2,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activeHarness, dealtHarness, confirmReady } from '../helpers/room.js';
-import { nextEvent, recordEvents } from '../helpers/socket.js';
+import { accepted, rejectedCommand, nextEvent, recordEvents } from '../helpers/socket.js';
 import { allCards } from '../helpers/activeGame.js';
+
+test('missing and non-function callbacks cannot draw or publish a card', async t => {
+  const { clients, gameState, drain } = await activeHarness(t);
+  const { records } = recordEvents(t, clients);
+  const before = structuredClone(gameState);
+  clients[0].emit('drawCard', { source: 'deck' });
+  clients[0].emit('drawCard', { source: 'deck' }, 'invalid');
+  await drain(clients[0]);
+  assert.deepEqual(records, clients.map(() => []));
+  assert.deepEqual(gameState, before);
+});
+
+test('concurrent draw requests receive their own outcomes after the private draw event', async t => {
+  const { clients, drain } = await activeHarness(t);
+  const [owner, opponent] = clients;
+  const order = [];
+  owner.once('cardDrawn', () => order.push('cardDrawn'));
+  owner.emit('drawCard', { source: 'deck' }, result => order.push(result));
+  await rejectedCommand(opponent, 'drawCard', { source: 'deck' }, 'NOT_YOUR_TURN');
+  await drain(owner);
+  assert.deepEqual(order, ['cardDrawn', { ok: true }]);
+});
 
 test('IT-02 privately draws, rejects a duplicate, discards and replaces with ordered completion', async t => {
   const { clients, connect, gameState, drain } = await activeHarness(t);
@@ -19,15 +41,13 @@ test('IT-02 privately draws, rejects a duplicate, discards and replaces with ord
     gameState.deck.cards.push(...gameState.deck.cards.splice(ordinary, 1));
     const top = gameState.deck.cards.at(-1);
     const draws = clients.map(client => nextEvent(client, 'cardDrawn'));
-    owner.emit('drawCard', { source: 'deck' });
+    await accepted(owner, 'drawCard', { source: 'deck' });
     const views = await Promise.all(draws);
     views.forEach((view, index) => assert.deepEqual(view, index === turn % 4
-      ? { playerId: owner.id, source: 'deck', faceUp: true, cardId: top.cardId }
-      : { playerId: owner.id, source: 'deck', faceUp: false }));
+      ? { playerId: owner.id, source: 'deck', faceUp: true, availablePower: null, cardId: top.cardId }
+      : { playerId: owner.id, source: 'deck', faceUp: false, availablePower: null }));
     const before = structuredClone(gameState);
-    const duplicate = nextEvent(owner, 'error');
-    owner.emit('drawCard', { source: 'deck' });
-    assert.equal((await duplicate).code, 'DRAW_NOT_AVAILABLE');
+    await rejectedCommand(owner, 'drawCard', { source: 'deck' }, 'DRAW_NOT_AVAILABLE');
     assert.deepEqual(gameState, before);
     const next = clients[(turn + 1) % 4];
     const completed = clients.map(client => nextEvent(client, 'turnChanged'));
@@ -35,20 +55,18 @@ test('IT-02 privately draws, rejects a duplicate, discards and replaces with ord
     const displaced = gameState.players[turn % 4].hand[0].card;
     const event = replacing ? 'swapDrawnCard' : 'discardDrawnCard';
     const payload = replacing ? { target: { playerId: owner.id, handSlotId: 1 } } : {};
-    const repeatedResolution = nextEvent(owner, 'error');
-    owner.emit(event, payload);
-    owner.emit(event, payload);
+    await Promise.all([
+      accepted(owner, event, payload),
+      rejectedCommand(owner, event, payload, 'NOT_YOUR_TURN'),
+    ]);
     assert.deepEqual(await Promise.all(completed), clients.map(() => ({ playerId: next.id })));
-    assert.equal((await repeatedResolution).code, 'NOT_YOUR_TURN');
     records.forEach((record, index) => {
-      const successes = record.filter(entry => entry.event !== 'error');
-      assert.deepEqual(successes, [
+      assert.deepEqual(record, [
         { event: 'cardDrawn', payload: views[index] },
         ...(replacing ? [{ event: 'cardSwapped', payload: { kind: 'drawn', target: payload.target } }] : []),
         { event: 'discardPileUpdated', payload: { top: { cardId: (replacing ? displaced : top).cardId } } },
         { event: 'turnChanged', payload: { playerId: next.id } },
       ]);
-      assert.equal(record.filter(entry => entry.event === 'error').length, clients[index] === owner ? 2 : 0);
     });
     assert.deepEqual(new Set(allCards(gameState)), physical);
     assert.equal(allCards(gameState).length, 108);
@@ -67,18 +85,15 @@ test('each turn action rejects a representative invalid request privately withou
   async function rejected(client, event, payload, code) {
     const before = structuredClone(gameState);
     for (const record of records.values()) record.length = 0;
-    const response = nextEvent(client, 'error');
-    client.emit(event, payload);
-    assert.equal((await response).code, code);
+    await rejectedCommand(client, event, payload, code);
     assert.deepEqual(gameState, before);
-    assert.deepEqual(records.get(client).map(entry => entry.event), ['error']);
-    for (const [recipient, record] of records) if (recipient !== client) assert.deepEqual(record, []);
+    for (const record of records.values()) assert.deepEqual(record, []);
   }
   await rejected(outsider, 'drawCard', { source: 'deck' }, 'NOT_IN_ROOM');
   await rejected(clients[0], 'drawCard', { source: 'bad' }, 'INVALID_DRAW_SOURCE');
   await rejected(clients[0], 'discardDrawnCard', {}, 'RESOLUTION_NOT_AVAILABLE');
   const draws = clients.map(client => nextEvent(client, 'cardDrawn'));
-  clients[0].emit('drawCard', { source: 'deck' });
+  await accepted(clients[0], 'drawCard', { source: 'deck' });
   await Promise.all(draws);
   await rejected(clients[0], 'swapDrawnCard',
     { target: { playerId: clients[1].id, handSlotId: 1 } }, 'INVALID_TARGET');
@@ -91,21 +106,21 @@ test('real setup leads through a deck discard into a discard draw and replacemen
   await Promise.all(starts);
   const top = gameState.deck.cards.at(-1);
   const draws = clients.map(client => nextEvent(client, 'cardDrawn'));
-  clients[0].emit('drawCard', { source: 'deck' });
+  await accepted(clients[0], 'drawCard', { source: 'deck' });
   await Promise.all(draws);
   const turns = clients.map(client => nextEvent(client, 'turnChanged'));
-  clients[0].emit('discardDrawnCard', {});
+  await accepted(clients[0], 'discardDrawnCard', {});
   await Promise.all(turns);
   assert.equal(gameState.turn, clients[1].id);
   assert.equal(gameState.discardPile.cards.at(-1), top);
   const publicDraws = clients.map(client => nextEvent(client, 'cardDrawn'));
   const emptyPiles = clients.map(client => nextEvent(client, 'discardPileUpdated'));
-  clients[1].emit('drawCard', { source: 'discard' });
-  assert.deepEqual(await Promise.all(publicDraws), clients.map(() => ({ playerId: clients[1].id, source: 'discard', faceUp: true, cardId: top.cardId })));
+  await accepted(clients[1], 'drawCard', { source: 'discard' });
+  assert.deepEqual(await Promise.all(publicDraws), clients.map(() => ({ playerId: clients[1].id, source: 'discard', faceUp: true, availablePower: null, cardId: top.cardId })));
   assert.deepEqual(await Promise.all(emptyPiles), clients.map(() => ({ top: null })));
   const displaced = gameState.players[1].hand[0].card;
   const nextTurns = clients.map(client => nextEvent(client, 'turnChanged'));
-  clients[1].emit('swapDrawnCard', { target: { playerId: clients[1].id, handSlotId: 1 } });
+  await accepted(clients[1], 'swapDrawnCard', { target: { playerId: clients[1].id, handSlotId: 1 } });
   await Promise.all(nextTurns);
   assert.equal(gameState.players[1].hand[0].card, top);
   assert.equal(gameState.discardPile.cards.at(-1), displaced);
@@ -129,12 +144,9 @@ test('IT-03 backend publicly draws before pile updates, rejects direct discard, 
     async function rejected(client, event, payload, code) {
       const before = structuredClone(gameState);
       const lengths = records.map(record => record.length);
-      const response = nextEvent(client, 'error');
-      client.emit(event, payload);
-      assert.equal((await response).code, code);
+      await rejectedCommand(client, event, payload, code);
       assert.deepEqual(gameState, before);
-      records.forEach((record, index) => assert.deepEqual(record.slice(lengths[index]).map(entry => entry.event),
-        recipients[index] === client ? ['error'] : []));
+      records.forEach((record, index) => assert.equal(record.length, lengths[index]));
     }
 
     if (count === 1) {
@@ -142,7 +154,7 @@ test('IT-03 backend publicly draws before pile updates, rejects direct discard, 
       await rejected(clients[1], 'drawCard', { source: 'discard' }, 'NOT_YOUR_TURN');
     }
     const piles = clients.map(client => nextEvent(client, 'discardPileUpdated'));
-    owner.emit('drawCard', { source: 'discard' });
+    await accepted(owner, 'drawCard', { source: 'discard' });
     assert.deepEqual(await Promise.all(piles), clients.map(() => ({ top: older ? { cardId: older.cardId } : null })));
     assert.equal(gameState.discardPile.topMatchStatus, older ? 'exposed' : null);
     if (count === 1) {
@@ -151,19 +163,19 @@ test('IT-03 backend publicly draws before pile updates, rejects direct discard, 
       await rejected(owner, 'swapDrawnCard', { target: { playerId: clients[1].id, handSlotId: 1 } }, 'INVALID_TARGET');
     }
     const turns = clients.map(client => nextEvent(client, 'turnChanged'));
-    owner.emit('swapDrawnCard', { target });
+    await accepted(owner, 'swapDrawnCard', { target });
     assert.deepEqual(await Promise.all(turns), clients.map(() => ({ playerId: clients[1].id })));
     await drain(owner);
     for (let index = 0; index < clients.length; index++) {
-      assert.deepEqual(records[index].filter(entry => entry.event !== 'error'), [
-        { event: 'cardDrawn', payload: { playerId: owner.id, source: 'discard', faceUp: true, cardId: top.cardId } },
+      assert.deepEqual(records[index], [
+        { event: 'cardDrawn', payload: { playerId: owner.id, source: 'discard', faceUp: true, availablePower: null, cardId: top.cardId } },
         { event: 'discardPileUpdated', payload: { top: older ? { cardId: older.cardId } : null } },
         { event: 'cardSwapped', payload: { kind: 'drawn', target } },
         { event: 'discardPileUpdated', payload: { top: { cardId: displaced.cardId } } },
         { event: 'turnChanged', payload: { playerId: clients[1].id } },
       ]);
     }
-    assert.ok(records[4].every(entry => entry.event === 'error'));
+    assert.deepEqual(records[4], []);
     assert.equal(gameState.players[0].hand[0].card, top);
     assert.equal(gameState.players[0].drawnCard, null);
     assert.equal(gameState.discardPile.topMatchStatus, 'eligible');

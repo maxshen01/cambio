@@ -4,23 +4,40 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useGameClient } from '../../src/game/useGameClient.js';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { activatePowerClient, startPower, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
+import { offerPower, activation, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
 
-function hook(localId = 'p1') {
+function hook(localId = 'p1', power = 'selfPeek') {
   const socket = new FakeSocket();
   const rendered = renderHook(() => useGameClient(socket), { wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => activatePowerClient(socket, localId));
+  act(() => offerPower(socket, localId, power));
   return { socket, ...rendered };
 }
 const commands = socket => socket.emissions.filter(entry => entry.event !== 'joinRoom');
 
-it('sends Done before a post-peek swap in the same burst and guards stale callbacks', () => {
-  const { socket, result } = hook();
+it.each(['onePeekSwap', 'twoPeekSwap'])('%s keeps faces hidden on an inconsistent completion reply', power => {
+  const { socket, result } = hook('p1', power);
+  const targets = [1, 2].slice(0, power === 'onePeekSwap' ? 1 : 2)
+    .map(handSlotId => ({ playerId: 'p1', handSlotId, faceUp: true, cardId: handSlotId }));
+  act(() => {
+    socket.receive('powerActivated', activation(power));
+    socket.receive('powerPeekResult', { targets });
+    result.current.actions.finishPowerPeek();
+    socket.accept('turnComplete');
+  });
+  expect(result.current.view.powerPeekTargets).toEqual([]);
+  expect(result.current.permissions).toMatchObject({
+    canFinishPowerPeek: false, canSkipPower: false, canChoosePowerSwap: false,
+  });
+  expect(result.current.state.pendingRequest?.action).toBe('finishPowerPeek');
+});
+
+it('blocks same-burst swap and Skip until peek completion is acknowledged', () => {
+  const { socket, result } = hook('p1', 'twoPeekSwap');
   const actions = result.current.actions;
-  act(() => startPower(socket, 'p1', 'twoPeekSwap'));
   act(() => actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 13 }));
+  act(() => socket.receive('powerActivated', activation('twoPeekSwap')));
+  act(() => socket.accept());
   const targets = [{ playerId: 'p1', handSlotId: 1 }, { playerId: 'p1', handSlotId: 2 }];
   act(() => {
     actions.choosePowerTargets([targets[0]]);
@@ -30,6 +47,7 @@ it('sends Done before a post-peek swap in the same burst and guards stale callba
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower']);
   act(() => actions.choosePowerTargets(targets));
   act(() => socket.receive('powerPeekResult', { targets: targets.map((ref, index) => ({ ...ref, faceUp: true, cardId: index + 2 })) }));
+  act(() => socket.accept());
   act(() => actions.skipPower());
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets']);
   const pair = { first: { playerId: 'p2', handSlotId: 1 }, second: { playerId: 'p3', handSlotId: 1 } };
@@ -37,8 +55,16 @@ it('sends Done before a post-peek swap in the same burst and guards stale callba
     actions.finishPowerPeek(); actions.finishPowerPeek(); actions.usePower();
     actions.choosePowerSwap(pair); actions.choosePowerSwap(pair); actions.skipPower();
   });
+  expect(commands(socket)).toHaveLength(3);
+  const finish = socket.emissions.at(-1).ack;
+  act(() => socket.accept('awaitingSwap'));
+  expect(result.current.state.powerPeekTargets).toEqual([]);
+  act(() => actions.choosePowerSwap(pair));
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets', 'finishPowerPeek', 'choosePowerSwap']);
-  act(() => socket.receive('error', { code: 'SWAP_NOT_ALLOWED', message: 'Retry' }));
+  act(() => finish({ ok: false, error: { code: 'POWER_NOT_AVAILABLE', message: 'Stale' } }));
+  expect(result.current.state.pendingRequest.action).toBe('choosePowerSwap');
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry' }));
+  expect(result.current.state.powerPeekTargets).toEqual([]);
   expect(result.current.permissions).toMatchObject({ canChoosePowerSwap: true, canFinishPowerPeek: false });
   act(() => {
     socket.receive('disconnect', 'transport close');
@@ -48,11 +74,11 @@ it('sends Done before a post-peek swap in the same burst and guards stale callba
 });
 
 it('Jack validates current pair occupancy and ownership and locks even stale action callbacks', () => {
-  const { socket, result } = hook();
+  const { socket, result } = hook('p1', 'blindSwap');
   const actions = result.current.actions;
-  act(() => startPower(socket, 'p1', 'blindSwap'));
   act(() => actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 11 }));
+  act(() => socket.receive('powerActivated', activation('blindSwap')));
+  act(() => socket.accept());
   const first = { playerId: 'p2', handSlotId: 1 };
   const second = { playerId: 'p3', handSlotId: 1 };
   act(() => {
@@ -68,7 +94,7 @@ it('Jack validates current pair occupancy and ownership and locks even stale act
   });
   expect(commands(socket).map(e => e.event)).toEqual(['usePower', 'choosePowerTargets']);
   expect(commands(socket)[1].payload).toEqual({ first, second });
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Retry' }));
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Retry' }));
   expect(result.current.permissions.canChoosePowerTargets).toBe(true);
   act(() => {
     socket.receive('disconnect', 'transport close');
@@ -81,44 +107,45 @@ it('activation and confirmation use one immediate lock and ignore duplicate reve
   const { socket, result } = hook();
   const old = result.current.actions;
   act(() => {
-    socket.receive('powerResolutionStarted', { playerId: 'p1' });
-    old.usePower(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    old.drawFromDeck(); old.replaceHandCard(1);
+    old.discardDrawnCard(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
+    old.drawFromDeck();
   });
   expect(commands(socket)).toEqual([]);
-  act(() => socket.receive('powerAvailable', { power: 'selfPeek' }));
   act(() => { old.usePower(); old.usePower(); old.skipPower(); });
-  expect(commands(socket)).toEqual([{ event: 'usePower', payload: {}, ack: undefined }]);
+  expect(commands(socket)).toEqual([{ event: 'usePower', payload: {}, ack: expect.any(Function) }]);
   expect(result.current.permissions.canChoosePowerTargets).toBe(false);
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('powerActivated', activation()));
+  expect(result.current.permissions.canChoosePowerTargets).toBe(false);
+  act(() => socket.accept());
   expect(result.current.permissions).toMatchObject({ canUsePower: false, canChoosePowerTargets: true, canSkipPower: true });
   act(() => {
     old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 });
+    socket.receive('powerActivated', activation());
     old.choosePowerTargets({ playerId: 'p1', handSlotId: 3 }); old.skipPower(); old.usePower();
   });
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'choosePowerTargets']);
-  expect(result.current.state.turnPending).toBe(true);
+  expect(result.current.state.pendingRequest.action).toBe('choosePowerTargets');
   act(() => socket.receive('powerPeekResult', peek));
+  act(() => socket.accept());
   expect(result.current.permissions.canFinishPowerPeek).toBe(true);
 });
 
 it('rejected activation and target submission restore their own stages and Skip remains locked', () => {
   const { socket, result } = hook();
-  act(() => startPower(socket));
   act(() => result.current.actions.usePower());
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry activation' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry activation' }));
   expect(result.current.permissions.canUsePower).toBe(true);
   act(() => result.current.actions.usePower());
-  act(() => socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 7 }));
+  act(() => socket.receive('powerActivated', activation()));
+  act(() => socket.accept());
   act(() => result.current.actions.choosePowerTargets({ playerId: 'p1', handSlotId: 8 }));
   expect(commands(socket)).toHaveLength(2);
   act(() => result.current.actions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }));
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Try another card' }));
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Try another card' }));
   expect(result.current.permissions).toMatchObject({ canUsePower: false, canChoosePowerTargets: true, canSkipPower: true, canReplace: false });
   act(() => { result.current.actions.skipPower(); result.current.actions.skipPower(); });
   expect(commands(socket).map(entry => entry.event)).toEqual(['usePower', 'usePower', 'choosePowerTargets', 'skipPower']);
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Skip' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Retry Skip' }));
   act(() => result.current.actions.skipPower());
   const old = result.current.actions;
   act(() => {
@@ -129,9 +156,9 @@ it('rejected activation and target submission restore their own stages and Skip 
   expect(result.current.state).toMatchObject({ drawnCard: null, powerPrompt: null, awaitingTurn: true });
 });
 
-it('keeps peeks until Done, hides during its request, restores on rejection, and erases on completion', () => {
+it('keeps peek faces visible until closed, hides them while closing, restores on rejection, and erases on completion', () => {
   const { socket, result } = hook();
-  act(() => { startPower(socket); revealPeek(socket); });
+  act(() => revealPeek(socket));
   vi.useFakeTimers();
   try {
     act(() => vi.advanceTimersByTime(60000));
@@ -141,19 +168,21 @@ it('keeps peeks until Done, hides during its request, restores on rejection, and
   expect(commands(socket).map(entry => entry.event)).toEqual(['finishPowerPeek']);
   expect(result.current.view.powerPeekTargets).toEqual([]);
   expect(result.current.state.drawnCard).toMatchObject({ cardId: 7, source: 'deck' });
-  act(() => socket.receive('error', { code: 'POWER_NOT_AVAILABLE', message: 'Retry Done' }));
+  act(() => socket.reject({ code: 'POWER_NOT_AVAILABLE', message: 'Try closing the peek again' }));
   expect(result.current.view.powerPeekTargets).toEqual(peek.targets);
   expect(result.current.permissions.canFinishPowerPeek).toBe(true);
   act(() => result.current.actions.finishPowerPeek());
   act(() => socket.receive('discardPileUpdated', { top: { cardId: 7 } }));
   expect(result.current.state.powerPeekTargets).toEqual([]);
-  expect(result.current.state.pendingPowerAction).toBeNull();
+  expect(result.current.state.pendingRequest).toEqual({ action: 'finishPowerPeek' });
+  act(() => socket.accept('turnComplete'));
+  expect(result.current.state.pendingRequest).toBeNull();
   expect(result.current.permissions.canDraw).toBe(false);
 });
 
 it('gives opponents public held-card faces and facedown targets but no power commands', () => {
   const { socket, result } = hook('p2');
-  act(() => { startPower(socket, 'p2'); revealPeek(socket); });
+  act(() => revealPeek(socket, 'p2'));
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p1', source: 'deck', faceUp: true, cardId: 7 });
   expect(result.current.view.powerPeekTargets).toEqual([{ playerId: 'p1', handSlotId: 2, faceUp: false }]);
   expect(result.current.state.powerPrompt).toBeNull();
@@ -163,7 +192,7 @@ it('gives opponents public held-card faces and facedown targets but no power com
 
 it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/late events after %s', boundary => {
   const { socket, result } = hook();
-  act(() => { startPower(socket); revealPeek(socket); });
+  act(() => revealPeek(socket));
   const old = result.current.actions;
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
@@ -171,17 +200,17 @@ it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/
     else if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
     else socket.disconnect();
     old.finishPowerPeek(); old.skipPower(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });
-    startPower(socket); revealPeek(socket);
+    revealPeek(socket);
   });
   expect(commands(socket)).toEqual([]);
-  expect(result.current.state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingPowerAction: null });
+  expect(result.current.state).toMatchObject({ resolvingPower: false, powerPrompt: null, powerPeekTargets: [], pendingRequest: null });
 });
 
 it('cleans all StrictMode listeners and ignores saved callbacks after unmount/socket replacement', () => {
   const socket = new FakeSocket();
   const rendered = renderHook(({ connection }) => useGameClient(connection), { initialProps: { connection: socket }, wrapper: StrictMode });
   act(() => rendered.result.current.actions.joinLobby('Player'));
-  act(() => { activatePowerClient(socket); startPower(socket); });
+  act(() => offerPower(socket));
   const oldActions = rendered.result.current.actions;
   const late = powerEvents.map(event => [...socket.listeners.get(event)][0]);
   for (const event of powerEvents) expect(socket.listeners.get(event).size).toBe(1);
@@ -190,21 +219,20 @@ it('cleans all StrictMode listeners and ignores saved callbacks after unmount/so
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   const before = rendered.result.current.state;
   act(() => {
-    late[0]({ playerId: 'p1' }); late[1]({ power: 'selfPeek' });
-    late[2]({ playerId: 'p1', faceUp: true, cardId: 8 }); late[3](peek);
+    late[0](activation()); late[1](peek);
     oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower();
   });
   expect(rendered.result.current.state).toBe(before);
   expect(commands(socket)).toEqual([]);
   rendered.unmount();
   for (const listeners of replacement.listeners.values()) expect(listeners.size).toBe(0);
-  act(() => { late[3](peek); oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower(); });
+  act(() => { late[1](peek); oldActions.choosePowerTargets({ playerId: 'p1', handSlotId: 2 }); oldActions.skipPower(); });
   expect(commands(socket)).toEqual([]);
 });
 
 it('opponent actions reject own/missing targets and lock all turn commands immediately', () => {
-  const { socket, result } = hook();
-  act(() => { startPower(socket, 'p1', 'opponentPeek'); socket.receive('powerCardRevealed', { playerId: 'p1', faceUp: true, cardId: 9 }); });
+  const { socket, result } = hook('p1', 'opponentPeek');
+  act(() => socket.receive('powerActivated', activation('opponentPeek')));
   act(() => {
     for (const target of [{ playerId: 'p1', handSlotId: 2 }, { playerId: 'outsider', handSlotId: 2 }, { playerId: 'p2', handSlotId: 8 }]) result.current.actions.choosePowerTargets(target);
   });
@@ -215,8 +243,8 @@ it('opponent actions reject own/missing targets and lock all turn commands immed
     old.choosePowerTargets({ playerId: 'p4', handSlotId: 2 });
     old.skipPower(); old.drawFromDeck(); old.replaceHandCard(1);
   });
-  expect(commands(socket)).toEqual([{ event: 'choosePowerTargets', payload: { peekTarget: { playerId: 'p3', handSlotId: 2 } }, ack: undefined }]);
-  act(() => socket.receive('error', { code: 'INVALID_POWER_TARGET', message: 'Retry' }));
+  expect(commands(socket)).toEqual([{ event: 'choosePowerTargets', payload: { peekTarget: { playerId: 'p3', handSlotId: 2 } }, ack: expect.any(Function) }]);
+  act(() => socket.reject({ code: 'INVALID_POWER_TARGET', message: 'Retry' }));
   act(() => old.choosePowerTargets({ playerId: 'p4', handSlotId: 2 }));
   expect(commands(socket)[1].payload.peekTarget.playerId).toBe('p4');
 });

@@ -12,7 +12,7 @@ Improve organization and maintainability while preserving behavior. This skill o
 An initial invocation authorizes a review only, even when phrased as "refactor this code." Present findings and wait for the user to select changes before editing code, tests, configuration, or documentation. If the user has already selected findings in this conversation and requests implementation, continue with that selection without repeating the review or asking for approval again. Respect the environment's Plan mode restrictions.
 
 1. Establish scope from the request, conversation, and relevant recent changes. Inspect Git status and preserve unrelated work. Focus on the implemented area and its immediate dependencies; ask only when material scope ambiguity remains after inspection.
-2. Read applicable repository instructions, the root README, relevant specifications, source, callers, and tests. Use current code and tests to establish behavior and specifications to identify intended constraints; report discrepancies rather than silently resolving them during cleanup.
+2. Read applicable repository instructions, the root `README.md` for context, `IMPLEMENTATION.md` for current capabilities, limitations and coverage, relevant specifications, source, callers, and tests. Use current code and tests to establish behavior and specifications to identify intended constraints; report discrepancies rather than silently resolving them during cleanup.
 3. Trace ownership and data flow before proposing moves or deletions. Review the criteria below where relevant. Run non-mutating checks when they resolve uncertainty; make no review-stage edits.
 4. Present evidence-backed findings grouped into clear improvements and optional opportunities. Give each finding a stable identifier, priority, code location, concrete problem, proposed change, and verification implications or compatibility risk. Match detail to the change; a compact table or list is sufficient.
 5. Identify important overlapping coverage that should remain when recommending test removal. Report suspected bugs and intentional behavior changes separately. Request the user's selection and stop before mutations. Explain that this skill requires selection before edits, linking this file and quoting the applicable instruction above.
@@ -27,7 +27,7 @@ An initial invocation authorizes a review only, even when phrased as "refactor t
 - **Redundant code:** verify callers, registrations, configuration, and alternate execution paths before declaring code unused. Distinguish accidental duplication from intentionally separate behavior; similar syntax alone does not justify an abstraction.
 - **Test value:** compare behavior, assertions, fixtures, and failure modes rather than names or counts. Before removing a test, name the surviving coverage for its important assertions and preserve any unique checks. Detailed unit coverage and integration checks for wiring, recipient privacy, and event ordering serve different purposes. Passing tests alone do not prove redundancy.
 - **Ease of extension:** identify concrete obstacles to documented upcoming work. Favor small changes that simplify extension without adding speculative frameworks, dependencies, or future-feature scaffolding. Performance tuning and security audits are separate work unless explicitly requested.
-- **Compatibility:** preserve observable behavior, public interfaces, error precedence, event order, privacy, and side effects. Distinguish intended contracts from temporary implementation exceptions recorded in the README; do not implement future behavior under the guise of refactoring.
+- **Compatibility:** preserve observable behavior, public interfaces, error precedence, event order, privacy, and side effects. Distinguish intended contracts from temporary implementation exceptions recorded in `IMPLEMENTATION.md`. Do not implement future behavior under the guise of refactoring.
 
 ## Implement the selected changes
 
@@ -41,6 +41,10 @@ An initial invocation authorizes a review only, even when phrased as "refactor t
 
 Never launch, attach to, inspect, or control a browser, or check browser availability. Use non-browser tests, including jsdom, typechecks, builds, and API/Socket.IO checks. Leave browser and visual checks to the user and report them as unrun when applicable.
 
-Maintain the root README when capabilities, limitations, temporary exceptions, source links, or coverage change. Change `project-managment/` only for intended design changes, apart from necessary source-link repairs. Keep comments and public types accurate; update development instructions only for actual tooling or startup changes. Put check results and progress reports in chat, not repository documentation.
+Update `IMPLEMENTATION.md` in place only for material changes to delivered capabilities, known limitations, temporary exceptions or representative coverage. Remove superseded information. A behavior-preserving refactor normally needs only repairs to invalidated references. Keep implementation histories, internal refactoring details, test-run counts, checkboxes and chronological logs out of status documentation.
+
+Update `README.md` only for changes to the overview, entry instructions, high-level architecture or documentation navigation. Change `project-managment/` only when intended design changes. Implementing an existing requirement does not qualify. Keep source comments and public types accurate. Update development instructions only when tooling, startup or developer workflows change.
+
+Report implementation details, check results, unresolved defects and manual validation outcomes in chat or authorized GitHub updates.
 
 Do not commit, publish, or update GitHub without a separate user request. Do not modify other skills or add project configuration as a side effect of refactoring.

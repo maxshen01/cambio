@@ -1,10 +1,41 @@
 // Checks lobby membership and readiness through real sockets.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nextEvent } from '../helpers/socket.js';
+import { accepted, rejectedCommand, recordEvents, nextEvent } from '../helpers/socket.js';
 import { harness, join } from '../helpers/room.js';
 
-test('two contenders for the last seat produce one acknowledgement and one ROOM_FULL', async t => {
+test('setup commands require callbacks and empty readiness payloads', async t => {
+  const { connect, gameState, drain } = await harness(t);
+  const client = await connect();
+  const { records, clear } = recordEvents(t, [client]);
+  client.emit('joinRoom', { displayName: 'One' });
+  client.emit('joinRoom', { displayName: 'One' }, 'invalid');
+  await drain(client);
+  assert.deepEqual(gameState.players, []);
+  assert.deepEqual(records, [[]]);
+
+  await join(client, 'One');
+  clear();
+  for (const event of ['ready', 'unready']) {
+    const before = structuredClone(gameState);
+    client.emit(event, {});
+    client.emit(event, {}, 'invalid');
+    await rejectedCommand(client, event, null, 'INVALID_GAMEPLAY_PAYLOAD');
+    await rejectedCommand(client, event, { unexpected: true }, 'INVALID_GAMEPLAY_PAYLOAD');
+    await drain(client);
+    assert.deepEqual(gameState, before);
+    assert.deepEqual(records, [[]]);
+    const sequence = [];
+    const notice = event === 'ready' ? 'playerReady' : 'playerUnready';
+    client.once(notice, () => sequence.push(notice));
+    client.emit(event, {}, result => sequence.push(result));
+    await drain(client);
+    assert.deepEqual(sequence, [notice, { ok: true }]);
+    clear();
+  }
+});
+
+test('two contenders for the last seat produce one success and one ROOM_FULL', async t => {
   const { connect, gameState, drain, disconnect } = await harness(t);
   const seated = [];
   for (let seat = 1; seat <= 3; seat++) {
@@ -13,22 +44,16 @@ test('two contenders for the last seat produce one acknowledgement and one ROOM_
     seated.push(client);
   }
   const contenders = await Promise.all([connect(), connect()]);
-  const outcomes = contenders.map((client, index) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { cleanup(); reject(new Error('Join outcome timed out')); }, 1500);
-    function cleanup() { clearTimeout(timer); client.off('error', onError); }
-    function onError(error) { cleanup(); resolve(error); }
-    client.once('error', onError);
-    client.emit('joinRoom', { displayName: `Contender ${index}` }, ack => { cleanup(); resolve(ack); });
-  }));
-  const result = await Promise.all(outcomes);
-  assert.equal(result.filter(outcome => outcome.seatId === 4).length, 1);
-  assert.equal(result.filter(outcome => outcome.code === 'ROOM_FULL').length, 1);
+  const result = await Promise.all(contenders.map((client, index) =>
+    client.timeout(1500).emitWithAck('joinRoom', { displayName: 'Contender ' + index })));
+  assert.equal(result.filter(outcome => outcome.ok && outcome.seatId === 4).length, 1);
+  assert.equal(result.filter(outcome => !outcome.ok && outcome.error.code === 'ROOM_FULL').length, 1);
   assert.equal(gameState.players.length, 4);
   assert.equal(new Set(gameState.players.map(player => player.seatId)).size, 4);
   assert.ok(contenders.every(client => client.connected));
 });
 
-test('each join acknowledges first, then broadcasts a public complete lobby to all seated clients', async t => {
+test('each join broadcasts a complete public lobby before acknowledging identity', async t => {
   const { connect, gameState, drain, disconnect } = await harness(t);
   const clients = [];
   let dealEvents = 0;
@@ -40,7 +65,7 @@ test('each join acknowledges first, then broadcasts a public complete lobby to a
 
     const { ack, view } = await join(client, ` Player ${i} `, clients);
     clients.push(client);
-    assert.deepEqual(ack, { playerId: client.id, seatId: i });
+    assert.deepEqual(ack, { ok: true, playerId: client.id, seatId: i });
 
     const expectedPlayers = clients.map((socket, index) => {
       return {
@@ -71,40 +96,11 @@ test('invalid, repeated, and full joins only send requester errors', async t => 
 
   async function rejectJoin(requester, payload, code) {
     const before = structuredClone(gameState);
-    let acked = false;
-    let joined = false;
-    let otherErrors = 0;
-    const onJoined = () => {
-      joined = true;
-    };
-    const onOtherError = () => {
-      otherErrors++;
-    };
-    const observedClients = [...clients, outsider];
-
-    for (const client of observedClients) {
-      client.on('playerJoined', onJoined);
-      if (client !== requester) {
-        client.on('error', onOtherError);
-      }
-    }
-
-    const error = nextEvent(requester, 'error');
-    requester.emit('joinRoom', payload, () => { acked = true; });
-    assert.equal((await error).code, code);
+    const { records } = recordEvents(t, [...clients, outsider]);
+    await rejectedCommand(requester, 'joinRoom', payload, code);
     await drain(requester);
-
-    assert.equal(acked, false);
-    assert.equal(joined, false);
-    assert.equal(otherErrors, 0);
+    records.forEach(record => assert.deepEqual(record, []));
     assert.deepEqual(gameState, before);
-
-    for (const client of observedClients) {
-      client.off('playerJoined', onJoined);
-      if (client !== requester) {
-        client.off('error', onOtherError);
-      }
-    }
   }
 
   await rejectJoin(outsider, {}, 'INVALID_NAME');
@@ -168,28 +164,13 @@ test('ready rejects unseated senders and incomplete hands only at the requesting
   const seated = await connect();
   const outsider = await connect();
   await join(seated, 'One');
-  let broadcasts = 0;
-  let otherErrors = 0;
-  seated.on('playerReady', () => { broadcasts++; });
-  outsider.on('error', () => { otherErrors++; });
-  const unseatedError = nextEvent(outsider, 'error');
-  outsider.emit('ready', {});
-  assert.deepEqual(await unseatedError, {
-    code: 'NOT_IN_ROOM', message: 'You are not in this room.',
-  });
-  assert.equal(otherErrors, 1);
-  otherErrors = 0;
-
+  const { records } = recordEvents(t, [seated, outsider]);
+  await rejectedCommand(outsider, 'ready', {}, 'NOT_IN_ROOM');
   gameState.players[0].hand.push({ handSlotId: 1 });
   const before = structuredClone(gameState);
-  const stageError = nextEvent(seated, 'error');
-  seated.emit('ready', {});
-  assert.deepEqual(await stageError, {
-    code: 'READY_NOT_AVAILABLE', message: 'Ready is not available right now.',
-  });
+  await rejectedCommand(seated, 'ready', {}, 'READY_NOT_AVAILABLE');
   await drain(seated);
-  assert.equal(broadcasts, 0);
-  assert.equal(otherErrors, 0);
+  assert.deepEqual(records, [[], []]);
   assert.deepEqual(gameState, before);
 });
 
@@ -206,34 +187,32 @@ test('unready reaches seated clients and remains available after an undealt depa
     await join(client, `Player ${seat}`, clients);
     clients.push(client);
   }
-  const notInRoom = nextEvent(outsider, 'error');
-  outsider.emit('unready', {});
-  assert.equal((await notInRoom).code, 'NOT_IN_ROOM');
+  await rejectedCommand(outsider, 'unready', {}, 'NOT_IN_ROOM');
 
   const initialReady = nextEvent(clients[0], 'playerReady');
-  clients[0].emit('ready', {});
+  await accepted(clients[0], 'ready', {});
   await initialReady;
   assert.equal(gameState.players[0].isReady, true);
   const updates = clients.map(client => nextEvent(client, 'playerUnready'));
-  clients[0].emit('unready', {});
+  await accepted(clients[0], 'unready', {});
   assert.deepEqual(await Promise.all(updates), clients.map(() => ({ playerId: clients[0].id })));
   assert.equal(gameState.players[0].isReady, false);
   const broadcastCount = extraUpdates;
-  clients[0].emit('unready', {});
+  await accepted(clients[0], 'unready', {});
   await drain(clients[0]);
   assert.equal(extraUpdates, broadcastCount);
   assert.equal(outsiderUpdates, 0);
 
   for (const client of clients.slice(0, 3)) {
     const event = nextEvent(clients[0], 'playerReady');
-    client.emit('ready', {});
+    await accepted(client, 'ready', {});
     assert.deepEqual(await event, { playerId: client.id });
   }
   const departure = nextEvent(clients[0], 'playerDisconnected');
   await disconnect(clients[1]);
   await departure;
   const unlocked = nextEvent(clients[2], 'playerUnready');
-  clients[0].emit('unready', {});
+  await accepted(clients[0], 'unready', {});
   assert.deepEqual(await unlocked, { playerId: clients[0].id });
   assert.equal(gameState.players.find(player => player.id === clients[0].id).isReady, false);
 });
@@ -250,17 +229,15 @@ test('normalized duplicate names are private and a departed name can be reused',
   first.on('error', () => { otherErrors++; });
   for (const displayName of ['e\u0301VA Smith', 'Alice😀']) {
     const before = structuredClone(gameState);
-    let acked = false;
-    const error = nextEvent(outsider, 'error');
-    outsider.emit('joinRoom', { displayName }, () => { acked = true; });
-    assert.deepEqual(await error, {
+    const result = await outsider.timeout(1500).emitWithAck('joinRoom', { displayName });
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.error, {
       code: 'INVALID_NAME',
       message: displayName === 'Alice😀'
         ? 'Use letters, numbers, spaces, apostrophes, hyphens, or periods.'
         : 'That name is already taken.',
     });
     await drain(outsider);
-    assert.equal(acked, false);
     assert.equal(lobbyUpdates, 0);
     assert.equal(otherErrors, 0);
     assert.deepEqual(gameState, before);

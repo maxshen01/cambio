@@ -80,7 +80,7 @@ it('joins, deals, and starts the same first turn on four separate socket connect
       await user.click(within(views[index].container).getByRole('button', { name: 'Ready Up' }));
       await waitFor(() => expect(gameState.players[index].isReady).toBe(true));
       if (index < 3) {
-        expect(gameState.phase).toBe('deal');
+        expect(gameState.phase).toBe('memorization');
         for (const view of views) expect(within(view.container).queryByText('Current turn')).not.toBeInTheDocument();
       }
     }

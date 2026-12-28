@@ -1,43 +1,12 @@
 // Four real clients exercise private/public draws and ordinary resolutions under jsdom.
-import { act, render, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { io as connectClient } from 'socket.io-client';
+import { act, waitFor, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { createServer } from '../../../server/src/server.js';
-import { activeGame } from '../../../server/test/helpers/activeGame.js';
-import { App } from '../../src/App.jsx';
+import { connectedGame } from '../helpers/connectedGame.jsx';
 import { CARD_BACK_IMAGE, CARD_IMAGES } from '../../../shared/cardCatalog.js';
 
 it('IT-02/IT-03: plays private deck and public discard turns through all four boards', async () => {
-  const { httpServer, io, gameState } = createServer();
-  await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
-  const sockets = [];
-  const views = [];
-  const user = userEvent.setup();
-  const query = index => within(views[index].container);
+  const { gameState, user, query, expectTurn, close, sockets, drawPower } = await connectedGame({ draws: [6, 7, 3] });
   try {
-    for (let index = 0; index < 4; index++) {
-      const socket = connectClient(`http://127.0.0.1:${httpServer.address().port}`, {
-        autoConnect: false, reconnection: false, forceNew: true, transports: ['websocket'],
-      });
-      sockets.push(socket);
-      views.push(render(<App socket={socket} />));
-      await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
-      await user.type(query(index).getByRole('textbox'), `Player ${index + 1}`);
-      await user.click(query(index).getByRole('button', { name: 'Join lobby' }));
-      await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
-    }
-    Object.assign(gameState, activeGame(sockets.map(socket => socket.id)));
-    const cards = gameState.players.flatMap(player => player.hand.map(slot => ({ playerId: player.id, handSlotId: slot.handSlotId, faceUp: false })));
-    for (const socket of sockets) {
-      io.sockets.sockets.get(socket.id).emit('dealComplete', { cards });
-      io.sockets.sockets.get(socket.id).emit('turnChanged', { playerId: sockets[0].id });
-    }
-    await waitFor(() => expect(query(0).getByRole('button', { name: 'Draw from deck' })).toBeEnabled());
-    // Keep ordinary-turn coverage independent of the backend-only self-peek flow.
-    const ordinaryIndex = gameState.deck.cards.findIndex(card => card.cardId === 6);
-    const [ordinary] = gameState.deck.cards.splice(ordinaryIndex, 1);
-    gameState.deck.cards.push(ordinary);
     await user.click(query(0).getByRole('button', { name: 'Draw from deck' }));
     for (let index = 0; index < 4; index++) {
       const image = await query(index).findByRole('img', { name: `Drawn card for Player 1, face ${index === 0 ? 'up' : 'down'}` });
@@ -53,26 +22,8 @@ it('IT-02/IT-03: plays private deck and public discard turns through all four bo
       expect(query(index).getByRole('button', { name: 'Draw from discard' })).toHaveProperty('disabled', index !== 1);
       expect(query(index).queryByText(/Use power|Don't use/)).not.toBeInTheDocument();
     }
-    const drawn = gameState.deck.cards.at(-1);
-    const displaced = gameState.players[1].hand[1].card;
-    await user.click(query(1).getByRole('button', { name: 'Draw from deck' }));
-    const held = await query(1).findByRole('img', { name: 'Drawn card for Player 2, face up' });
-    expect(held).toHaveAttribute('src', CARD_IMAGES[drawn.cardId]);
-    await user.click(query(1).getByRole('button', { name: 'Replace slot 2 with drawn card' }));
-    for (let index = 0; index < 4; index++) {
-      await waitFor(() => expect(query(index).getByRole('listitem', { name: 'Seat 3' })).toHaveAttribute('aria-current', 'true'));
-      expect(query(index).getByRole('img', { name: 'Discard pile' })).toHaveAttribute('src', CARD_IMAGES[displaced.cardId]);
-      expect(query(index).queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
-      const player2 = within(query(index).getByRole('listitem', { name: 'Seat 2' }));
-      expect(player2.getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
-    }
-    expect(gameState.players[1].hand[1].card).toBe(drawn);
-    // Exercise both older-top and sole-card draws through the real UI controls.
-    for (const [ownerIndex, soleCard] of [[2, false], [3, true]]) {
-      if (soleCard) {
-        // Recycle buried cards in the fixture without changing its publicly visible top.
-        gameState.deck.cards.unshift(...gameState.discardPile.cards.splice(0, gameState.discardPile.cards.length - 1));
-      }
+    // First pick up the sole discard. A later powered replacement creates a second discard.
+    async function pickUp(ownerIndex) {
       const top = gameState.discardPile.cards.at(-1);
       const older = gameState.discardPile.cards.at(-2);
       const replaced = gameState.players[ownerIndex].hand[0].card;
@@ -106,6 +57,24 @@ it('IT-02/IT-03: plays private deck and public discard turns through all four bo
       }
       expect(gameState.players[ownerIndex].hand[0].card).toBe(top);
     }
+    await expectTurn(1);
+    await pickUp(1);
+    await expectTurn(2);
+
+    const displaced = gameState.players[2].hand[1].card;
+    const drawn = await drawPower(2);
+    await user.click(query(2).getByRole('button', { name: 'Replace slot 2 with drawn card' }));
+    for (let index = 0; index < 4; index++) {
+      await waitFor(() => expect(query(index).getByRole('listitem', { name: 'Seat 4' })).toHaveAttribute('aria-current', 'true'));
+      expect(query(index).getByRole('img', { name: 'Discard pile' })).toHaveAttribute('src', CARD_IMAGES[displaced.cardId]);
+      expect(query(index).queryByRole('img', { name: /Drawn card/ })).not.toBeInTheDocument();
+      const player3 = within(query(index).getByRole('listitem', { name: 'Seat 3' }));
+      expect(player3.getByRole('img', { name: 'Slot 2, face down' })).toHaveAttribute('src', CARD_BACK_IMAGE);
+    }
+    expect(gameState.players[2].hand[1].card).toBe(drawn);
+    await expectTurn(3);
+    await pickUp(3);
+    await expectTurn(0);
     // Connection loss while holding a private card remains terminal for that local tab.
     await user.click(query(0).getByRole('button', { name: 'Draw from deck' }));
     await query(0).findByRole('img', { name: 'Drawn card for Player 1, face up' });
@@ -113,8 +82,6 @@ it('IT-02/IT-03: plays private deck and public discard turns through all four bo
     await waitFor(() => expect(query(0).getByRole('button', { name: 'Reload to rejoin' })).toBeEnabled());
     expect(query(0).queryByRole('img')).not.toBeInTheDocument();
   } finally {
-    for (const view of views) view.unmount();
-    for (const socket of sockets) socket.disconnect();
-    await new Promise(resolve => io.close(resolve));
+    await close();
   }
 }, 15000);

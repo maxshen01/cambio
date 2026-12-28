@@ -80,13 +80,47 @@ Server diagnostic lines include a timestamp, socket ID, event name, outcome, and
 
 ### Socket.IO inspection with Postman
 
-Create a **Socket.IO** request to `ws://localhost:3000` (or your configured port). Set the event name to `joinRoom`, send `{"displayName":"Alice"}` as its JSON argument, enable **Ack**, and listen for `playerJoined` and `error`. A blank event name sends `message`, which diagnostics report as `unhandled`.
+Create a **Socket.IO** request to `ws://localhost:3000` (or your configured port). Set the event name to `joinRoom`, send `{"displayName":"Alice"}` as its JSON argument, enable **Ack**, and listen for `playerJoined`. The acknowledgement returns the joining identity on success or a private error on rejection. A blank event name sends `message`, which diagnostics report as `unhandled`.
 
-After joining, send `ready` with `{}` and no Ack; a lobby player can also send `unready` with `{}` and no Ack when eligible. Use four clients to inspect the deal and separate memorization confirmations. Eligibility, exact responses, recipient privacy, and error mappings belong to [Events Contract](../project-managment/Events%20Contract.md#connection--lobby-events) and [setup events](../project-managment/Events%20Contract.md#setup--deal-events). See the [root README](../README.md) for current implementation capabilities and limitations.
+Keep **Ack** enabled for every command. After joining, send `ready` with `{}`. An eligible lobby player can also send `unready` with `{}`. Use four clients to inspect the deal and separate memorization confirmations. Eligibility, exact responses, recipient privacy, and error mappings belong to [Events Contract](../project-managment/Events%20Contract.md#connection--lobby-events) and [setup events](../project-managment/Events%20Contract.md#setup--deal-events). See the [implementation summary](../IMPLEMENTATION.md) for current implementation capabilities and limitations.
 
 ### Connection and fault diagnosis
 
-See the [root README](../README.md) for connection and setup recovery behavior and limitations. Use the diagnostic switches above to inspect event outcomes. Unexpected faults must be logged even when routine diagnostics are disabled; tests inject faults without exposing production debug controls.
+See the [implementation summary](../IMPLEMENTATION.md) for connection and setup recovery behavior and limitations. Use the diagnostic switches above to inspect event outcomes. Unexpected faults must be logged even when routine diagnostics are disabled; tests inject faults without exposing production debug controls.
+
+## Manual gameplay checks
+
+Use the [local startup instructions](#server-and-client-startup) and compare all four tabs. See [Test Scenarios](../project-managment/Test%20Scenarios.md#manual-scenarios) for the full acceptance criteria.
+
+### Draws and replacements
+
+Allow about four minutes. For repeatable draws, use [development deck ordering](#development-deck-ordering).
+
+1. Restart the server, reload and join four tabs, ready all players to deal, then confirm memorization separately in each tab. Confirm the initially empty discard area cannot be clicked.
+2. Have the starter draw from the deck. Only the drawer should see the face. Click a non-power card to discard it. For a powered draw, check that only the drawer sees **Use** and **Don't use**, then choose **Don't use**. On the next turn, click the sole discard top.
+3. Confirm every tab sees the held face in the shared area, the discard pile becomes invisible, and movement originates at the discard position. Direct discard is disabled; only the drawer can replace an own-hand card.
+4. Replace an occupied own-hand card. Confirm facedown replacement, the displaced discard top, an empty shared area, and exactly one clockwise advancement.
+5. Have the next player draw from the deck and discard, creating two discards. On the following turn, draw from discard; confirm the older top appears while the public held card remains available for replacement. Replace it and check the same completion behavior.
+6. Confirm other players cannot draw or resolve the held card. On a later deck turn, replace an own-hand card to check that deck resolution still works.
+
+### Jack swaps
+
+Draw a Jack and compare four tabs. Only the owner should see the power offer. Check that own-hand replacement remains available. Click the held card or **Use** and verify everyone sees the Jack before selection starts. Select one card, check that other cards in that hand are disabled, then deselect it. Choose cards in two different hands. The second click should exchange the two backs, discard the Jack, clear outlines and advance once without confirmation. Repeat with both own/opponent and opponent/opponent pairs. Check Skip before and after activation, keyboard selection and reduced motion.
+
+### Peeks and optional swaps
+
+Draw a 7 or 8 to peek at your own card, or a 9 or 10 to peek at an opponent's. Compare all four tabs. Only the drawer should see the offer. Activate the power and check that everyone sees the held card before target selection. Click a legal target once. Only the drawer should see its face. It should remain visible until clicked again, then hide immediately as the turn completes.
+
+For a black queen, select one card. For a black king, select two distinct cards. Click either revealed face to close the peek. Verify the swap starts with no cards selected. Choose any two cards from different hands and check that the second click submits the swap. Try skipping before activation, during selection and after closing the peek. Check keyboard focus and control spacing.
+
+### Active-game recovery
+
+Allow about five additional minutes.
+
+1. Begin play with four tabs using the setup above. Draw a card, then close another player's tab.
+2. Confirm survivors return to an unready lobby with empty card areas and their original seats. Join a replacement in the vacant seat, ready all four to deal, and confirm memorization separately.
+3. Complete another ordinary turn; confirm the fresh deal is playable without survivor reloads.
+4. Separately stop the backend while connected. Confirm affected tabs clear private state and require Reload to rejoin. Restart the backend afterward; unexpected handler faults are covered by automated injection checks.
 
 ## Commands and checks
 
@@ -150,7 +184,7 @@ Keep Node runner options **before file paths**. Use the direct commands for name
 
 ### Test organization and fixtures
 
-Keep tests in `test/<feature>/`: client `.unit.test.js`, `.component.test.jsx`, and `.integration.test.js(x)`; server `.unit.test.js`, `.integration.test.js`, and `.asset.test.js`. Put helpers in `test/helpers/`, outside discovery. Group cross-feature scenarios under their primary behavior while retaining representative transitions. Keep current scenario-to-test mappings in the [root README](../README.md#source-and-coverage-map). Run server-owned artwork integrity checks with `test:assets`.
+Keep tests in `test/<feature>/`: client `.unit.test.js`, `.component.test.jsx`, and `.integration.test.js(x)`; server `.unit.test.js`, `.integration.test.js`, and `.asset.test.js`. Put helpers in `test/helpers/`, outside discovery. Group cross-feature scenarios under their primary behavior while retaining representative transitions. Keep current scenario-to-test mappings in the [coverage map](../IMPLEMENTATION.md#automated-coverage). Run server-owned artwork integrity checks with `test:assets`.
 
 The [room harness](server/test/helpers/room.js) creates a fresh server per test, supports injected game state, bounds socket/acknowledgement/event waits, and tears down connections. `activeHarness` creates four real connections with explicit player-room membership and injected active state; use it for isolated turn/power cases. `dealtHarness` exercises real joins and lobby-to-deal transitions. Keep rule combinations in units and socket scenarios focused on handler wiring, recipient privacy, ordered events, and representative recovery. Powers belong in `test/powers/`; their controlled draw/actions build on the shared active fixture.
 
@@ -181,18 +215,24 @@ These non-browser checks do not establish visual correctness. [Test Scenarios](.
 
 Paths in the first column are repository-relative; links resolve from this file.
 
-| Document                                                                                | Owns; update when these facts change                                                                           |
+| Document                                                                                | Responsibility                                                                           |
 | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [README.md](../README.md)                                                               | Current capabilities, limitations, temporary implementation exceptions, and capability-to-source/test mappings |
+| [README.md](../README.md) | Project overview, high-level architecture, quick start and navigation |
+| [IMPLEMENTATION.md](../IMPLEMENTATION.md) | Delivered capabilities, known limitations, temporary exceptions and representative coverage |
+| [GitHub issues](https://github.com/maxshen01/cambio/issues) | Plans, historical decisions, progress and outstanding work |
 | [project-managment/MVP.md](../project-managment/MVP.md)                                 | Product goals, audience, scope/exclusions, and release acceptance                                              |
 | [project-managment/Game Rules.md](../project-managment/Game%20Rules.md)                 | Gameplay, card visibility policy, powers, matching, scoring, turns, lifecycle                                  |
 | [project-managment/Game Data Model.md](../project-managment/Game%20Data%20Model.md)     | State ownership, field meaning, relationships, invariants; keep source JSDoc accurate                          |
 | [project-managment/Events Contract.md](../project-managment/Events%20Contract.md)       | Events, payloads, acknowledgements, errors, recipient redaction, ordering; keep shared public types accurate   |
 | [project-managment/designs/UI Rules.md](../project-managment/designs/UI%20Rules.md)     | Layout, controls, accessibility, feedback, animations, screen transitions                                      |
 | [project-managment/Test Scenarios.md](../project-managment/Test%20Scenarios.md)         | Intended acceptance sequences and manual validation procedures                                                 |
-| [code/Development.md](Development.md)                                                   | Setup, commands, dependencies, environment-variable names, diagnostics, documentation ownership                |
+| [code/Development.md](Development.md)                                                   | Setup, commands, dependencies, environment-variable names, diagnostics, verification, documentation ownership                |
 | [code/client/README.md](client/README.md) and [code/server/README.md](server/README.md) | Package purpose, minimal startup, entry links                                                                  |
 
-For every implementation, read the [root README](../README.md), relevant source/tests, and affected specifications. Update the root README when delivered capabilities, limitations, temporary exceptions, or coverage change; it is the only documentation update required solely for implementation progress. Change documents under `project-managment/` only when intended design changes: rules, contracts, state semantics, UI requirements, or acceptance requirements. Implementing an existing requirement does not qualify. Keep design definitions in their canonical home and record temporary implementation exceptions only in the README. MVP changes require deliberate product-scope or acceptance decisions.
+Read the [root README](../README.md) for context and [implementation summary](../IMPLEMENTATION.md) for current behavior and coverage. Inspect relevant source, tests and specifications before making changes.
 
-Keep affected source comments, JSDoc, and shared public types accurate as part of code changes. Update development and package startup instructions when tooling or startup requirements actually change. Keep individual check results, unresolved defects, manual validation results, checkboxes, and chronological progress logs in chat or authorized GitHub updates rather than the README or design documents. Do not commit or update GitHub without a separate request. Local coding and test-placement constraints remain in [client instructions](client/AGENTS.md) and [server instructions](server/AGENTS.md).
+Update `IMPLEMENTATION.md` in place only for material changes to delivered capabilities, known limitations, temporary exceptions or representative coverage. Remove superseded information. A behavior-preserving refactor normally needs only repairs to invalidated references. Keep implementation histories, internal refactoring details, test-run counts, checkboxes and chronological logs out of status documentation.
+
+Update `README.md` only for changes to the overview, entry instructions, high-level architecture or documentation navigation. Change `project-managment/` only when intended design changes. Implementing an existing requirement does not qualify. MVP changes require deliberate product-scope or acceptance decisions.
+
+Keep affected source comments, JSDoc, and shared public types accurate as part of code changes. Update development and package instructions only when tooling, startup or developer workflows change. Report implementation details, individual check results, unresolved defects and manual validation outcomes in chat or authorized GitHub updates. Do not commit or update GitHub without a separate request. Local coding and test-placement constraints remain in [client instructions](client/AGENTS.md) and [server instructions](server/AGENTS.md).

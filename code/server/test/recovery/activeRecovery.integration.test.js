@@ -2,23 +2,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activeHarness, join, confirmReady } from '../helpers/room.js';
-import { nextEvent } from '../helpers/socket.js';
+import { powerRoom } from '../helpers/powerRoom.js';
+import { accepted, rejectedCommand, nextEvent } from '../helpers/socket.js';
 import { createGameState } from '../../src/game/state.js';
 
 test('active departure with a pending card preserves seats and allows replacement/redeal', async t => {
-  const { connect, gameState, clients, disconnect } = await activeHarness(t);
-  gameState.discardPile.cards.push(gameState.deck.cards.pop(), gameState.deck.cards.pop());
-  gameState.discardPile.topMatchStatus = 'matched';
-  Object.assign(gameState.players[0], { drawnCard: gameState.deck.cards.pop(), drawnFrom: 'deck', drawnCardRevealed: true });
-  gameState.turnStep = 'awaitingDrawnCardResolution';
-  gameState.pendingPower = 'selfPeek';
-  gameState.pendingPowerStage = 'awaitingPeekDone';
-  gameState.pendingMatch = { matcherPlayerId: clients[0].id, recipientPlayerId: clients[1].id, stage: 'awaitingGift' };
-  gameState.cambioCalledBy = clients[0].id;
-  gameState.finalMatchGraceDeadline = 123;
-  gameState.winners = [clients[0].id];
-  for (const player of gameState.players) Object.assign(player, { isReady: true, score: 7, calledCambio: true });
+  const room = await powerRoom(t, 7);
+  const { connect, gameState, clients, disconnect } = room;
   const departedId = clients[0].id;
+  await room.draw();
+  await room.activate();
+  await accepted(clients[0], 'choosePowerTargets', { peekTarget: { playerId: departedId, handSlotId: 1 } });
+  await room.drain();
+  assert.equal(gameState.pendingPower.stage, 'viewingPeek');
   const survivors = clients.filter((_, i) => i !== 0);
   const orders = survivors.map(client => {
     const order = [];
@@ -66,8 +62,12 @@ for (const action of ['drawCard', 'discardDrawnCard', 'swapDrawnCard']) {
     const { gameState, io, clients, drain } = await activeHarness(t);
     const originalPlayers = [...gameState.players];
     if (action !== 'drawCard') {
-      Object.assign(gameState.players[0], { drawnCard: gameState.deck.cards.pop(), drawnFrom: 'deck' });
-      gameState.turnStep = 'awaitingDrawnCardResolution';
+      const deck = gameState.deck.cards;
+      const ordinary = deck.findIndex(card => !card.power);
+      assert.ok(ordinary >= 0);
+      deck.push(...deck.splice(ordinary, 1));
+      await accepted(clients[0], 'drawCard', { source: 'deck' });
+      await drain(clients[0]);
     }
     // Inject at a real rule boundary, with a one-shot fault so reset can complete.
     if (action === 'drawCard') {
@@ -92,7 +92,7 @@ for (const action of ['drawCard', 'discardDrawnCard', 'swapDrawnCard']) {
     const logs = t.mock.method(console, 'error', () => {});
     const notices = clients.map(client => nextEvent(client, 'gameAborted'));
     clients[0].emit(action, action === 'drawCard' ? { source: 'deck' }
-      : action === 'swapDrawnCard' ? { target: { playerId: clients[0].id, handSlotId: 1 } } : {});
+      : action === 'swapDrawnCard' ? { target: { playerId: clients[0].id, handSlotId: 1 } } : {}, () => assert.fail('Aborted command received an acknowledgement'));
     for (const notice of await Promise.all(notices)) {
       assert.equal(notice.reason, 'SERVER_ERROR');
       assert.equal('playerId' in notice, false);
@@ -124,9 +124,7 @@ test('unseated and successive departures do not duplicate an active abort', asyn
   clients[0].on('gameAborted', () => abortCount++);
   await disconnect(outsider);
   // The server completed departure before survivor output is checked.
-  const rejection = nextEvent(clients[0], 'error');
-  clients[0].emit('ready', {});
-  await rejection;
+  await rejectedCommand(clients[0], 'ready', {}, 'READY_NOT_AVAILABLE');
   assert.equal(gameState.phase, 'active');
   assert.equal(abortCount, 0);
   const abort = nextEvent(clients[0], 'gameAborted');
@@ -165,7 +163,7 @@ for (const fault of [false, true]) {
     }
     assert.equal(logs.mock.callCount(), fault ? 1 : 0);
     assert.ok(survivors.every(client => client.connected));
-    assert.equal(gameState.phase, 'deal');
+    assert.equal(gameState.phase, 'lobby');
     assert.equal(gameState.finalMatchGraceDeadline, null);
   });
 }

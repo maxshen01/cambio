@@ -2,16 +2,18 @@
 import { useCallback } from 'react';
 import { checkDisplayName } from '../../../shared/displayName.js';
 import { logClientEvent } from '../socket/log.js';
+import { createCommandDispatcher } from './gameRequests.js';
 import { selectGameClient } from './gameSelectors.js';
-import { getPowerDefinition, getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
+import { getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
 
-/** Commands share the same session locks used by incoming confirmations and cleanup.
+/** Check actions against the latest synchronous state, including earlier commands in this render.
  * @param {{ socket: import('./sessionControl.js').GameSocket,
  * dispatch: import('./sessionControl.js').ClientDispatch,
  * session: import('./sessionControl.js').SessionRef }} options
  */
 export function useGameActions({ socket, dispatch, session }) {
   const control = session.current;
+  const submit = createCommandDispatcher(control, socket, dispatch);
   const current = () => selectGameClient(control.state);
   const notifyNameChanged = useCallback(() => dispatch({ type: 'nameEdited' }), [dispatch]);
 
@@ -27,73 +29,40 @@ export function useGameActions({ socket, dispatch, session }) {
   /** @param {string} displayName */
   function joinLobby(displayName) {
     const checked = checkDisplayName(displayName);
-    if (!current().permissions.canJoin || !socket.connected || control.joinPending || control.lost
-      || checked.name === null) return;
-    control.joinPending = true;
-    const generation = control.generation;
-    dispatch({ type: 'joinRequested' });
-    logClientEvent('joinRoom', 'sent');
-    socket.emit('joinRoom', { displayName: checked.name }, identity => {
-      if (!control.active || control.lost || !socket.connected
-        || control.generation !== generation || !control.joinPending) return;
-      dispatch({ type: 'joinAcknowledged', identity });
-      logClientEvent('joinRoom', 'acknowledged', { seatId: identity.seatId });
-    });
+    if (checked.name === null) return;
+    const display = checked.name;
+    submit('canJoin', { action: 'joinRoom' }, ack => socket.emit('joinRoom', { displayName: display }, ack));
   }
 
   function toggleReady() {
-    const { view, permissions } = current();
-    const state = control.state;
-    if (!permissions.canReady || !socket.connected || control.readyPlayerId || control.lost) return;
-    const localPlayer = view.localPlayer;
-    if (!localPlayer) return;
-    const event = state.stage === 'lobby' && localPlayer.isReady ? 'unready' : 'ready';
-    control.readyPlayerId = localPlayer.playerId;
-    dispatch({ type: 'readyRequested' });
-    socket.emit(event, {});
-    logClientEvent(event, 'sent');
+    const event = control.state.stage === 'lobby' && current().view.localPlayer?.isReady ? 'unready' : 'ready';
+    submit('canReady', { action: event }, ack => socket.emit(event, {}, ack));
   }
 
-  /** Share one lock across ordinary and power requests, using the latest session state.
-   * @param {keyof import('./gameSelectors.js').GamePermissions} permission
-   * @param {import('./gameClientState.js').PowerAction | null} [powerAction]
-   */
-  function beginTurnRequest(permission, powerAction = null) {
-    if (!current().permissions[permission] || !socket.connected || control.socket !== socket
-      || control.turnPending || control.lost || !control.active) return false;
-    control.turnPending = true;
-    dispatch(powerAction ? { type: 'powerActionRequested', action: powerAction } : { type: 'turnActionRequested' });
-    return true;
-  }
   function drawFromDeck() {
-    if (!beginTurnRequest('canDraw')) return;
-    socket.emit('drawCard', { source: 'deck' });
-    logClientEvent('drawCard', 'sent');
+    submit('canDraw', { action: 'drawCard', source: 'deck' },
+      ack => socket.emit('drawCard', { source: 'deck' }, ack));
   }
   function drawFromDiscard() {
-    if (!beginTurnRequest('canDrawDiscard')) return;
-    socket.emit('drawCard', { source: 'discard' });
-    logClientEvent('drawCard', 'sent', { source: 'discard' });
+    submit('canDrawDiscard', { action: 'drawCard', source: 'discard' },
+      ack => socket.emit('drawCard', { source: 'discard' }, ack));
   }
   function discardDrawnCard() {
-    if (!beginTurnRequest('canDiscardDrawn')) return;
-    socket.emit('discardDrawnCard', {});
-    logClientEvent('discardDrawnCard', 'sent');
+    submit('canDiscardDrawn', { action: 'discardDrawnCard' },
+      ack => socket.emit('discardDrawnCard', {}, ack));
   }
   /** @param {import('../../../shared/protocol.js').HandSlotId} handSlotId */
   function replaceHandCard(handSlotId) {
     const state = control.state;
-    if (!state.identity || !state.cards.some(card => card.playerId === state.identity?.playerId && card.handSlotId === handSlotId)
-      || !beginTurnRequest('canReplace')) return;
-    socket.emit('swapDrawnCard', { target: { playerId: state.identity.playerId, handSlotId } });
-    logClientEvent('swapDrawnCard', 'sent');
+    if (!state.identity || !state.cards.some(card => card.playerId === state.identity?.playerId && card.handSlotId === handSlotId)) return;
+    const target = { playerId: state.identity.playerId, handSlotId };
+    submit('canReplace', { action: 'swapDrawnCard', target }, ack => socket.emit('swapDrawnCard', { target }, ack));
   }
 
-  /** Activate first; the public reveal confirms when target selection may begin. */
+  /** The reveal updates the board while the activation acknowledgement unlocks targeting. */
   function usePower() {
-    if (!beginTurnRequest('canUsePower', 'usePower')) return;
-    socket.emit('usePower', {});
-    logClientEvent('usePower', 'sent');
+    submit('canUsePower', { action: 'usePower' },
+      ack => socket.emit('usePower', {}, ack));
   }
 
   /** Check current occupancy and power-specific ownership before locking the request.
@@ -108,25 +77,23 @@ export function useGameActions({ socket, dispatch, session }) {
     }
     /** @type {import('../../../shared/protocol.js').ChoosePowerTargetsRequest} */
     let payload;
-    const definition = getPowerDefinition(state.powerPrompt.power);
     const policy = getPowerSelectionPolicy(state.powerPrompt);
-    if (!definition || !policy) return;
+    if (!policy) return;
     if (policy.kind === 'swap') {
       if (!('first' in target) || !isValidPowerSelection(policy, [target.first, target.second], state.cards, state.identity.playerId)) return;
       payload = {
         first: { playerId: target.first.playerId, handSlotId: target.first.handSlotId },
         second: { playerId: target.second.playerId, handSlotId: target.second.handSlotId },
       };
-    } else if (definition.postPeekSwap) {
+    } else if (policy.payload === 'peekTargets') {
       if (!Array.isArray(target) || !isValidPowerSelection(policy, target, state.cards, state.identity.playerId)) return;
       payload = { peekTargets: target.map(ref => ({ playerId: ref.playerId, handSlotId: ref.handSlotId })) };
     } else {
       if (!('playerId' in target) || !isValidPowerSelection(policy, [target], state.cards, state.identity.playerId)) return;
       payload = { peekTarget: { playerId: target.playerId, handSlotId: target.handSlotId } };
     }
-    if (!beginTurnRequest('canChoosePowerTargets', 'choosePowerTargets')) return;
-    socket.emit('choosePowerTargets', payload);
-    logClientEvent('choosePowerTargets', 'sent');
+    submit('canChoosePowerTargets', { action: 'choosePowerTargets' },
+      ack => socket.emit('choosePowerTargets', payload, ack));
   }
   /** Submit the optional post-peek exchange using the same immediate request lock.
    * @param {import('../../../shared/protocol.js').PlayerSwap} pair
@@ -134,25 +101,38 @@ export function useGameActions({ socket, dispatch, session }) {
   function choosePowerSwap(pair) {
     const state = control.state;
     const targets = pair && [pair.first, pair.second];
-    if (!targets || !state.identity || !isValidPowerSelection(getPowerSelectionPolicy(state.powerPrompt), targets, state.cards, state.identity.playerId)
-      || !beginTurnRequest('canChoosePowerSwap', 'choosePowerSwap')) return;
-    socket.emit('choosePowerSwap', {
+    if (!targets || !state.identity || !isValidPowerSelection(getPowerSelectionPolicy(state.powerPrompt), targets, state.cards, state.identity.playerId)) return;
+    submit('canChoosePowerSwap', { action: 'choosePowerSwap' }, ack => socket.emit('choosePowerSwap', {
       first: { playerId: pair.first.playerId, handSlotId: pair.first.handSlotId },
       second: { playerId: pair.second.playerId, handSlotId: pair.second.handSlotId },
-    });
-    logClientEvent('choosePowerSwap', 'sent');
+    }, ack));
   }
   function skipPower() {
-    if (!beginTurnRequest('canSkipPower', 'skipPower')) return;
-    socket.emit('skipPower', {});
-    logClientEvent('skipPower', 'sent');
+    submit('canSkipPower', { action: 'skipPower' },
+      ack => socket.emit('skipPower', {}, ack));
   }
   function finishPowerPeek() {
-    if (!beginTurnRequest('canFinishPowerPeek', 'finishPowerPeek')) return;
-    socket.emit('finishPowerPeek', {});
-    logClientEvent('finishPowerPeek', 'sent');
+    submit('canFinishPowerPeek', { action: 'finishPowerPeek' },
+      ack => socket.emit('finishPowerPeek', {}, ack));
   }
 
-  return { joinLobby, notifyNameChanged, toggleReady, retryConnection,
+  /** Match any occupied slot, or choose an owned card for the mandatory gift.
+   * @param {import('../../../shared/protocol.js').HandSlotRef} target
+   * @param {'attemptMatch' | 'chooseCardToGive'} action
+   */
+  function sendHandAction(target, action) {
+    const state = control.state;
+    if (!target || !state.cards.some(card => card.playerId === target.playerId && card.handSlotId === target.handSlotId)
+      || action === 'chooseCardToGive' && target.playerId !== state.identity?.playerId) return;
+    const ref = { playerId: target.playerId, handSlotId: target.handSlotId };
+    submit(action === 'attemptMatch' ? 'canMatch' : 'canGive', { action, target: ref },
+      ack => socket.emit(action, { target: ref }, ack));
+  }
+  /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
+  function attemptMatch(target) { sendHandAction(target, 'attemptMatch'); }
+  /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
+  function chooseCardToGive(target) { sendHandAction(target, 'chooseCardToGive'); }
+
+  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, attemptMatch, chooseCardToGive,
     drawFromDeck, drawFromDiscard, discardDrawnCard, replaceHandCard, usePower, choosePowerTargets, choosePowerSwap, skipPower, finishPowerPeek };
 }
