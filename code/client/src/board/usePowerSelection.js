@@ -1,21 +1,21 @@
 // Local power selections commit on the final valid click, with synchronous burst guards.
 import { useEffect, useRef, useState } from 'react';
-import { getPowerSelectionPolicy, sameSlot } from '../game/powerPolicy.js';
+import { sameSlot } from '../game/powerPolicy.js';
 
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef */
 
 /** Keep draft selection lifecycle separate from board layout and server-owned state.
  * @param {{ prompt: import('../game/gameClientState.js').PowerPrompt | null,
+ * policy: import('../game/gameSelectors.js').GameView['powerSelectionPolicy'],
  * turnPlayerId: string | null, drawnPlayerId: string | undefined,
  * canChooseTargets: boolean, pendingAction: import('../game/gameClientState.js').GameplayRequest['action'] | null | undefined,
  * onChooseTargets: import('./useBoardInteractions.js').BoardProps['actions']['choosePowerTargets'] }} options
  */
-export function usePowerSelection({ prompt, turnPlayerId, drawnPlayerId,
+export function usePowerSelection({ prompt, policy, turnPlayerId, drawnPlayerId,
   canChooseTargets, pendingAction, onChooseTargets }) {
   const [selectedTargets, setSelectedTargets] = useState(/** @type {HandSlotRef[]} */ ([]));
   const selection = useRef(selectedTargets);
   const submitting = useRef(false);
-  const policy = getPowerSelectionPolicy(prompt);
   const active = Boolean(policy && (prompt?.stage === 'awaitingTargets' || prompt?.stage === 'awaitingSwap'));
 
   useEffect(() => {

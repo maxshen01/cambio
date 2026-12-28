@@ -1,5 +1,5 @@
 // Derive the UI and command guards from the same snapshot of client state.
-import { getPowerDefinition } from './powerPolicy.js';
+import { getPowerDefinition, getPowerSelectionPolicy } from './powerPolicy.js';
 
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {ReturnType<typeof selectGameContext>} GameContext */
@@ -108,13 +108,15 @@ function selectCambioView(state) {
 
 /** @param {GameClientState} state @param {GameContext} context */
 function selectPowerView(state, context) {
-  const showPrompt = context.hasMyDrawnCard && !context.localGift;
+  const powerPrompt = context.hasMyDrawnCard && !context.localGift ? state.powerPrompt : null;
+  const protectedPlayerId = state.stage === 'finalRound' ? state.cambioCalledBy : null;
   // Hide the peek while closing it, but retain the faces in state for a possible rejection.
   const hidePeek = state.pendingRequest?.action === 'finishPowerPeek'
     || state.powerPrompt?.stage === 'awaitingSwap';
 
   return {
-    powerPrompt: showPrompt ? state.powerPrompt : null,
+    powerPrompt,
+    powerSelectionPolicy: getPowerSelectionPolicy(powerPrompt, protectedPlayerId),
     powerPeekTargets: hidePeek ? [] : state.powerPeekTargets,
   };
 }

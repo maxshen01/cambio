@@ -42,6 +42,18 @@ function startGift(state = fixture()) {
   return { state, result, removed };
 }
 
+test('the caller can still match an opponent and give them a card during final turns', () => {
+  const state = fixture();
+  state.phase = 'finalRound';
+  state.cambioCalledBy = 'p2';
+  state.players[1].calledCambio = true;
+  startGift(state);
+  const gift = chooseCardToGive(state, 'p2', target('p2'));
+  assert.equal(gift.kind, 'settled');
+  assert.equal(gift.penalty.target.playerId, 'p3');
+  assert.equal(state.turn, 'p1');
+});
+
 test('the turn holder can call while giving a card, but must settle before drawing', () => {
   const state = fixture();
   state.turn = 'p2';

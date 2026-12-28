@@ -156,6 +156,10 @@ function validateSwapPair(state, payload, policy) {
   if (policy.ownership === 'differentPlayers' && first.target.playerId === second.target.playerId) {
     throw new DomainError('SWAP_NOT_ALLOWED', 'Choose cards belonging to different players.');
   }
+  if (state.phase === 'finalRound'
+    && (first.target.playerId === state.cambioCalledBy || second.target.playerId === state.cambioCalledBy)) {
+    throw new DomainError('SWAP_NOT_ALLOWED', 'You cannot swap the Cambio caller’s cards during final turns.');
+  }
   return { first, second };
 }
 

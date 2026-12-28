@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useGameClient } from '../../src/game/useGameClient.js';
 import { FakeSocket } from '../helpers/fakeSocket.js';
-import { offerPower, activation, revealPeek, peek, powerEvents, cards, players } from '../helpers/powerClient.js';
+import { offerPower, activation, revealPeek, peek, powerEvents, cards, players, powerDraw } from '../helpers/powerClient.js';
 
 function hook(localId = 'p1', power = 'selfPeek') {
   const socket = new FakeSocket();
@@ -14,6 +14,36 @@ function hook(localId = 'p1', power = 'selfPeek') {
   return { socket, ...rendered };
 }
 const commands = socket => socket.emissions.filter(entry => entry.event !== 'joinRoom');
+
+it.each(['blindSwap', 'onePeekSwap', 'twoPeekSwap'])('%s never submits a protected hand in either position', power => {
+  const { socket, result } = hook('p2');
+  const caller = { playerId: 'p1', handSlotId: 1 };
+  const other = { playerId: 'p3', handSlotId: 1 };
+  act(() => {
+    socket.receive('cambioCalled', { playerId: 'p1' });
+    socket.receive('discardPileUpdated', { top: { cardId: 7 } });
+    socket.receive('turnChanged', { playerId: 'p2' });
+    socket.receive('cardDrawn', { ...powerDraw(power), playerId: 'p2' });
+    socket.receive('powerActivated', { ...activation(power), playerId: 'p2' });
+  });
+  if (power !== 'blindSwap') {
+    const targets = [caller, other].slice(0, power === 'onePeekSwap' ? 1 : 2);
+    act(() => {
+      socket.receive('powerPeekResult', { targets: targets.map(ref => ({ ...ref, faceUp: true, cardId: 4 })) });
+      result.current.actions.finishPowerPeek();
+      socket.accept('awaitingSwap');
+    });
+  }
+  const before = commands(socket).length;
+  const { choosePowerTargets } = result.current.actions;
+  act(() => {
+    choosePowerTargets({ first: caller, second: other });
+    choosePowerTargets({ first: other, second: caller });
+  });
+  expect(commands(socket)).toHaveLength(before);
+  act(() => choosePowerTargets({ first: other, second: { playerId: 'p2', handSlotId: 1 } }));
+  expect(commands(socket).at(-1).event).toBe(power === 'blindSwap' ? 'choosePowerTargets' : 'choosePowerSwap');
+});
 
 it.each(['onePeekSwap', 'twoPeekSwap'])('%s keeps faces hidden on an inconsistent completion reply', power => {
   const { socket, result } = hook('p1', power);

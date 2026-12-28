@@ -18,7 +18,7 @@ export function useBoardInteractions({ identity, view, permissions, actions }) {
   const { cards, turnPlayerId, drawnCard, powerPrompt: prompt, pendingRequest: request, handMode } = view;
   const ownerId = identity.playerId;
   const canChooseTargets = permissions.canChoosePowerTargets || permissions.canChoosePowerSwap;
-  const selection = usePowerSelection({ prompt, turnPlayerId,
+  const selection = usePowerSelection({ prompt, policy: view.powerSelectionPolicy, turnPlayerId,
     drawnPlayerId: drawnCard?.playerId, canChooseTargets,
     pendingAction: request?.action, onChooseTargets: actions.choosePowerTargets });
   const focusAction = permissions.canGive ? 'give' : permissions.canFinishPowerPeek ? 'finishPeek'
