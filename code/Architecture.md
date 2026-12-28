@@ -100,9 +100,9 @@ const { state, view, permissions, actions } = useGameClient(socket);
 
 #### Game Client — [useGameClient.js](client/src/game/useGameClient.js) · `useGameClient()`
 
-Owns the tab's game state. Each render reads that state and prepares the values
-returned to `App`. Both hooks below receive the same `dispatch` callback. Rendering
-makes it available without calling it or running the reducer.
+Its main responisibility is to initialise and update the react state when changes to the state are made. It calculates what the views and permissions are, and returns these for the jsx to use.
+
+We can think of it as the main workflow coordinator in the code.
 
 the dispatch function is also defined in here, which calls **State Update**
 
@@ -114,8 +114,7 @@ const actions = useGameActions({ socket, dispatch, session });
 
 #### Client State — [gameClientState.js](client/src/game/gameClientState.js) · `initialGameClientState()`
 
-Defines what a fresh tab knows, including connection status, players, visible
-cards and pending requests. React keeps the current values across renders.
+This is the default state used for a refresh of the ui, or when a new tab is opened.
 
 #### Actions — [useGameActions.js](client/src/game/useGameActions.js) · `useGameActions()`
 
@@ -139,9 +138,12 @@ send((result) => {
 
 #### Event Listeners — [useGameSocketEvents.js](client/src/game/useGameSocketEvents.js) · `useGameSocketEvents()`
 
-Registers socket callbacks and removes them during cleanup. Each listener
-translates a server message into a local action, such as `playerReady` becoming
-`readinessReceived`, then calls `dispatch`.
+The hook registers and removes the same set of callbacks. To trace a message,
+find its name in [gameEventHandlers.js](client/src/game/gameEventHandlers.js)
+inside `createGameEventHandlers()`. For example, `playerReady` calls `onMark()`,
+which dispatches `readinessReceived`.
+
+Essentially, useGameSocketsEvents.js is used for setup and cleanup of event listeners, while gameEventHandlers defines the functions that run for each event listener.
 
 #### State Update — [useGameClient.js](client/src/game/useGameClient.js) · `dispatch()`
 
