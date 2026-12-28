@@ -47,6 +47,7 @@
  * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} ready
  * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} unready
  * @typedef {Object} GameplayEvents
+ * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} callCambio
  * @property {(payload: DrawRequest, ack: (result: CommandAck) => void) => void} drawCard
  * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} discardDrawnCard
  * @property {(payload: DrawnSwapRequest, ack: (result: CommandAck) => void) => void} swapDrawnCard
@@ -66,6 +67,7 @@
  * @property {(payload: ReadyNotice) => void} playerUnready
  * @property {(payload: DealComplete) => void} dealComplete
  * @property {(payload: TurnChanged) => void} turnChanged
+ * @property {(payload: { playerId: string }) => void} cambioCalled
  * @property {(payload: CardDrawnNotice) => void} cardDrawn
  * @property {(payload: DiscardPileUpdated) => void} discardPileUpdated
  * @property {(payload: CardSwapNotice) => void} cardSwapped

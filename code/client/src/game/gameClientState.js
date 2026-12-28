@@ -9,7 +9,7 @@
  * @typedef {{ power: import('../../../shared/powerDefinitions.js').Power, stage: 'awaitingChoice' | 'awaitingTargets' | 'viewingPeek' | 'awaitingSwap' }} PowerPrompt
  * @typedef {{ action: 'drawCard', source: 'deck' | 'discard' }
  * | { action: 'swapDrawnCard' | 'attemptMatch' | 'chooseCardToGive', target: import('../../../shared/protocol.js').HandSlotRef }
- * | { action: 'discardDrawnCard' | PowerAction }} GameplayRequest
+ * | { action: 'callCambio' | 'discardDrawnCard' | PowerAction }} GameplayRequest
  * @typedef {{ id: number, card: import('../../../shared/protocol.js').HandSlotRef & { faceUp: true, cardId: number } }} MatchFlip
  * @typedef {Object} GameClientState
  * @property {Connection} connection
@@ -17,6 +17,7 @@
  * @property {PlayerSummary[]} players
  * @property {'lobby' | 'memorization' | 'active'} stage
  * @property {string | null} turnPlayerId
+ * @property {string | null} cambioCalledBy
  * @property {import('../../../shared/protocol.js').HeldCardView | null} drawnCard
  * @property {import('../../../shared/protocol.js').DiscardView | null} discardTop
  * @property {boolean} awaitingExposedTop Automatic pickup completed before its pile update.
@@ -47,7 +48,7 @@
  * | { type: 'gameAborted', notice: import('../../../shared/protocol.js').GameAborted }
  * | { type: 'dealReceived', cards: import('../../../shared/protocol.js').CardView[] }
  * | { type: 'readinessReceived', playerId: string, isReady: boolean }
- * | { type: 'turnChanged', playerId: string }
+ * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }
@@ -77,6 +78,7 @@ export function initialGameClientState(connected) {
     stage: 'lobby',
     cards: [],
     turnPlayerId: null,
+    cambioCalledBy: null,
     drawnCard: null,
     discardTop: null,
     joinPending: false,

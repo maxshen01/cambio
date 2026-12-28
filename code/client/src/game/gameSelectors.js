@@ -29,7 +29,8 @@ function selectGameContext(state) {
   const isPlaying = isConnected && hasJoined && state.stage === 'active';
   const isMyTurn = isPlaying && state.turnPlayerId === playerId;
   const hasMyDrawnCard = isMyTurn && state.drawnCard?.playerId === playerId;
-  const turnAvailable = isMyTurn && !isPending && !state.pendingMatch && !state.awaitingTurn;
+  const ownsUnresolvedTurn = isMyTurn && !isPending && !state.awaitingTurn;
+  const turnAvailable = ownsUnresolvedTurn && !state.pendingMatch;
 
   const localGift = state.pendingMatch?.matcherPlayerId === playerId ? state.pendingMatch : null;
   const isReplacing = hasMyDrawnCard && !state.resolvingPower;
@@ -38,7 +39,7 @@ function selectGameContext(state) {
 
   return {
     localPlayer, isConnected, hasJoined, allReady, isPending,
-    isPlaying, hasMyDrawnCard, turnAvailable, localGift, isReplacing, isMatching,
+    isPlaying, hasMyDrawnCard, ownsUnresolvedTurn, turnAvailable, localGift, isReplacing, isMatching,
   };
 }
 
@@ -63,6 +64,7 @@ function selectGameView(state, context) {
     error: state.error,
     pendingRequest: state.pendingRequest,
     handMode: selectHandMode(context),
+    ...selectCambioView(state),
     ...selectPowerView(state, context),
     ...selectMatchView(state, context),
   };
@@ -89,6 +91,12 @@ function selectHandMode(context) {
   if (context.isReplacing) return 'replace';
   if (context.isMatching) return 'match';
   return 'none';
+}
+
+/** @param {GameClientState} state */
+function selectCambioView(state) {
+  const caller = state.players.find(player => player.playerId === state.cambioCalledBy);
+  return { callerName: caller?.displayName };
 }
 
 /** @param {GameClientState} state @param {GameContext} context */
@@ -123,6 +131,7 @@ function selectPermissions(state, context) {
     ...selectLobbyPermissions(state, context),
     ...selectMatchPermissions(state, context),
     ...selectTurnPermissions(state, context),
+    ...selectCambioPermissions(state, context),
     ...selectPowerPermissions(state, context),
   };
 }
@@ -164,6 +173,14 @@ function selectTurnPermissions(state, context) {
     canReplace,
     canDiscardDrawn: canReplace && state.drawnCard?.source === 'deck' && !state.powerPrompt,
   };
+}
+
+/** Only the turn holder choosing their own gift may declare during settlement.
+ * @param {GameClientState} state @param {GameContext} context */
+function selectCambioPermissions(state, context) {
+  const canCallCambio = context.ownsUnresolvedTurn && state.cambioCalledBy === null
+    && (!state.pendingMatch || context.localGift?.stage === 'awaitingGift');
+  return { canCallCambio };
 }
 
 /** @param {GameClientState} state @param {GameContext} context */

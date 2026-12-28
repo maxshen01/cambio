@@ -24,7 +24,8 @@ export function usePowerSelection({ prompt, turnPlayerId, drawnPlayerId,
     submitting.current = false;
   }, [prompt, turnPlayerId, drawnPlayerId]);
   useEffect(() => {
-    if (pendingAction !== 'choosePowerTargets' && pendingAction !== 'choosePowerSwap') {
+    // Only finishing a target submission should clear a draft. Calling Cambio leaves it intact.
+    if (submitting.current && pendingAction !== 'choosePowerTargets' && pendingAction !== 'choosePowerSwap') {
       selection.current = [];
       setSelectedTargets([]);
       submitting.current = false;

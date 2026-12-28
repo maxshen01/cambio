@@ -32,6 +32,7 @@ export function applyDeal(state, cards) {
   return {
     ...state,
     stage: 'memorization',
+    cambioCalledBy: null,
     awaitingExposedTop: false,
     ...clearedMatchingState(),
     ...clearedPowerState(),
@@ -200,6 +201,7 @@ export function returnToLobby(state, players) {
     ...state,
     players,
     stage: 'lobby',
+    cambioCalledBy: null,
     awaitingExposedTop: false,
     ...clearedMatchingState(),
     ...clearedPowerState(),

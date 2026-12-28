@@ -81,7 +81,8 @@ export function GameBoard(props) {
         canUse={canUsePower && artwork.ready}
         canSkip={canSkipPower}
         onUse={actions.usePower} onSkip={actions.skipPower} />
-      <GameControls canReady={canReady && artwork.ready} onReady={actions.toggleReady} />
+      <GameControls canReady={canReady && artwork.ready} onReady={actions.toggleReady}
+        canCallCambio={permissions.canCallCambio} onCallCambio={actions.callCambio} />
     </section>
   );
 }

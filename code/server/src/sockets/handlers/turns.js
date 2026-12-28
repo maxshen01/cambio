@@ -1,5 +1,5 @@
 // Adapts turns, peeks, and blind swaps to authorized views and ordered notifications.
-import { drawCard, discardDrawnCard, swapDrawnCard } from "../../game/turns/actions.js";
+import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from "../../game/turns/actions.js";
 import {
     usePower,
     choosePowerTargets,
@@ -22,6 +22,15 @@ import { logSocket } from "../log.js";
  */
 export function registerTurns(io, socket, state, run, random = Math.random) {
     const command = createCommandBoundary(run, socket);
+    socket.on("callCambio", (payload, ack) =>
+        command("callCambio", ack, () => {
+            requireEmptyPayload(payload);
+            callCambio(state, socket.id);
+            io.to(PLAYER_ROOM).emit("cambioCalled", { playerId: socket.id });
+            logSocket("info", socket.id, "callCambio", "accepted");
+            return { ok: true };
+        }),
+    );
     socket.on("drawCard", (payload, ack) =>
         command("drawCard", ack, () => {
             const result = drawCard(state, socket.id, payload, random);

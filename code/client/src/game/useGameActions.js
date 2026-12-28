@@ -39,6 +39,10 @@ export function useGameActions({ socket, dispatch, session }) {
     submit('canReady', { action: event }, ack => socket.emit(event, {}, ack));
   }
 
+  function callCambio() {
+    submit('canCallCambio', { action: 'callCambio' }, ack => socket.emit('callCambio', {}, ack));
+  }
+
   function drawFromDeck() {
     submit('canDraw', { action: 'drawCard', source: 'deck' },
       ack => socket.emit('drawCard', { source: 'deck' }, ack));
@@ -133,6 +137,6 @@ export function useGameActions({ socket, dispatch, session }) {
   /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
   function chooseCardToGive(target) { sendHandAction(target, 'chooseCardToGive'); }
 
-  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, attemptMatch, chooseCardToGive,
+  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, callCambio, attemptMatch, chooseCardToGive,
     drawFromDeck, drawFromDiscard, discardDrawnCard, replaceHandCard, usePower, choosePowerTargets, choosePowerSwap, skipPower, finishPowerPeek };
 }

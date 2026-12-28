@@ -29,6 +29,7 @@ export function createGameEventHandlers(sub) {
     dealComplete: deal => onDeal(sub, deal),
 
     turnChanged: notice => onTurn(sub, notice),
+    cambioCalled: notice => onCambioCalled(sub, notice),
     cardDrawn: card => onDrawn(sub, card),
     discardPileUpdated: notice => onPile(sub, notice),
     cardSwapped: notice => onSwapped(sub, notice),
@@ -145,6 +146,14 @@ function onTurn(sub, { playerId }) {
   if (!isCurrent(sub)) return;
   sub.dispatch({ type: 'turnChanged', playerId });
   logClientEvent('turnChanged', 'received');
+}
+
+/** @param {Subscription} sub
+ * @param {{ playerId: string }} notice */
+function onCambioCalled(sub, { playerId }) {
+  if (!isCurrent(sub)) return;
+  sub.dispatch({ type: 'cambioCalled', playerId });
+  logClientEvent('cambioCalled', 'received');
 }
 
 /** @param {Subscription} sub
