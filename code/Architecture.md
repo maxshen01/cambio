@@ -163,6 +163,8 @@ Calculates the next state from the current state and one action. For example,
 `readyRequested` sets `readyPending`, while `readinessReceived` updates the
 player's actual ready mark. The reducer returns the result to `dispatch`.
 
+gameClientReducer is a switch statement that runs the right function, found in any of the transition files, e.g. matchingTransition.js. these files return the right state for the game state based on the action that was called.
+
 #### Selectors — [gameSelectors.js](client/src/game/gameSelectors.js) · `selectGameClient()`
 
 Answers questions about the current state without comparing it to a previous
