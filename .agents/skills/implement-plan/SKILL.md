@@ -21,6 +21,22 @@ Update `project-managment/` only when the intended design changes. Implementing 
 
 Report implementation details, individual check results, unresolved defects and manual validation outcomes in chat or authorised GitHub updates.
 
+## Coding standards
+
+Apply these rules when writing code and review the changes against them before finishing.
+
+- Functions should have a single, clearly identifiable responsibility.
+- Prefer named helper functions over deeply nested functions.
+- Avoid nested ternaries and complicated inline conditions.
+- Use descriptive variable names, particularly for booleans.
+- Group related functions by responsibility.
+- Separate orchestration, business logic and state management.
+- Prefer explicit, readable code over clever abstractions.
+- Avoid unnecessary abstractions and premature optimization.
+- Preserve existing architectural patterns unless there is a clear justification for changing them.
+
+## Implementation workflow
+
 1. Read the approved plan, relevant repository instructions, and affected code. Turn the intended behavior and acceptance criteria into a short implementation checklist.
 2. Implement in small steps. For meaningful behavior changes or regressions, first write a test that fails for the intended reason, then make it pass. Use judgment for documentation, styling, and other low-risk edits. Test observable behavior rather than implementation details.
 3. Give new or substantially changed source files a concise purpose comment. Add useful comments above exported or non-obvious functions; skip comments that only repeat the code.

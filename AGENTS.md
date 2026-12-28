@@ -8,6 +8,7 @@ Use this map to find the sections, source files and tests relevant to the task. 
 | --- | --- |
 | [README.md](README.md) | Project overview, architecture and quick start |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | Current capabilities, limitations, temporary exceptions and automated coverage |
+| [code/Architecture.md](code/Architecture.md) | Component responsibilities, source locations and how player actions flow through React, Socket.IO and the server back to the UI |
 | [code/Development.md](code/Development.md) | Setup, commands, diagnostics, verification and documentation ownership |
 | [project-managment/MVP.md](project-managment/MVP.md) | Product scope and acceptance requirements |
 | [project-managment/Game Rules.md](project-managment/Game%20Rules.md) | Gameplay rules, eligibility, powers and scoring |
