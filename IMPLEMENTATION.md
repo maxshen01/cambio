@@ -50,6 +50,10 @@ All four boards show the duration and a shrinking bar in the [advice panel](code
 
 Boards still process delayed results and allow required gifts after expiry. Once time runs out and outstanding matches, gifts and automatic penalties [settle](code/server/src/game/matchSettlement.js), the panel shows **Final matching complete**. Gameplay stays locked with hands concealed.
 
+## Scoring
+
+The [server scoring engine](code/server/src/game/scoring.js) calculates totals from the cards remaining in each hand. The lowest total wins, with fewer cards breaking a tie. Players still tied share victory in seat order. Calling Cambio has no effect on the score. The live game does not yet invoke the engine.
+
 ## Recovery and connection handling
 
 The [client](code/client/src/game/gameRequests.js) waits for a private acknowledgement for every command, including joining and readiness. The board continues to receive events while controls are locked. After ten seconds without an outcome, the client disconnects and offers reload to rejoin. It never retries automatically. A seated timeout during play triggers the usual departure and abort.
@@ -61,7 +65,7 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 ## Known limitations and unimplemented features
 
 - The board heading temporarily announces who called Cambio. The final presentation is undecided.
-- Play stops after final matching. Scoring, hand reveals and results are not implemented.
+- Play stops after final matching. Automatic scoring, hand reveals and results display are not implemented.
 - There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
@@ -79,7 +83,8 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-10, IT-11 — Final matching on the board | [Four boards through expiry, late gifts and recovery](code/client/test/turns/finalRound.integration.test.jsx), [allowances and timer cleanup](code/client/test/matching/matchingActions.component.test.jsx), [countdown and delayed settlement](code/client/test/matching/matchingUi.component.test.jsx) |
 | Final-turn caller protection | [Swap validation](code/server/test/powers/callerProtection.unit.test.js), [private rejections](code/server/test/powers/callerProtection.integration.test.js), [four boards with swaps and peeks](code/client/test/powers/callerProtection.integration.test.jsx) |
 | IT-10, IT-11 — Server final matching | [Deadline and settlement](code/server/test/matching/matchSettlement.unit.test.js), [private late rejections and late gifts](code/server/test/matching/finalGrace.integration.test.js), [overflow, missing penalties and redeal](code/server/test/matching/matchingRecovery.integration.test.js) |
+| IT-10, IT-11 — Scoring rules | [Card values, hand totals, tie-breaks and joint winners](code/server/test/scoring/scoring.unit.test.js) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 
-The scoring and results portions of IT-10 and IT-11 remain unimplemented. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.
+End-to-end scoring and results for IT-10 and IT-11 remain unverified. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.
