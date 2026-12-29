@@ -46,7 +46,7 @@ export function useBoardInteractions({ identity, view, permissions, actions }) {
       : Boolean(request && (request.action === 'attemptMatch' || request.action === 'chooseCardToGive')
         && sameSlot(request.target, target));
     const idle = { kind: /** @type {const} */ ('none'), enabled: false, selected, peeked: Boolean(peek) };
-    if (!occupied || !turnPlayerId) return idle;
+    if (!occupied) return idle;
 
     /** @param {HandAction} kind @param {string} label @param {boolean} enabled @param {() => void} run */
     function action(kind, label, enabled, run) {

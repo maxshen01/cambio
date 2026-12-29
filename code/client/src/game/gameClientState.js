@@ -26,6 +26,8 @@
  * @property {PowerPrompt | null} powerPrompt Owner-only offer before activation, then choices during resolution.
  * @property {import('../../../shared/protocol.js').CardView[]} powerPeekTargets Authorized buffer; use the selector for visibility while peek completion is pending.
  * @property {GameplayRequest | null} pendingRequest Gameplay command awaiting its own acknowledgement.
+ * @property {{ durationMs: number, expired: boolean } | null} finalMatchGrace Advisory timing only.
+ * @property {boolean} awaitingMatchEffect A final flip still needs its result or immediate penalty.
  * @property {boolean} matchAttempted Local allowance consumed since the last new discard.
  * @property {{ matcherPlayerId: string, recipientPlayerId: string, stage: 'awaitingGift' | 'awaitingPenalty' } | null} pendingMatch
  * @property {MatchFlip[]} matchFlips Temporary authorized faces, never baseline cards.
@@ -49,7 +51,8 @@
  * | { type: 'dealReceived', cards: import('../../../shared/protocol.js').CardView[] }
  * | { type: 'readinessReceived', playerId: string, isReady: boolean }
  * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
- * | { type: 'finalMatchGraceStarted' }
+ * | { type: 'finalMatchGraceStarted', durationMs: number }
+ * | { type: 'finalMatchGraceExpired' }
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }
@@ -90,6 +93,8 @@ export function initialGameClientState(connected) {
     powerPrompt: null,
     powerPeekTargets: [],
     pendingRequest: null,
+    finalMatchGrace: null,
+    awaitingMatchEffect: false,
     matchAttempted: false,
     pendingMatch: null,
     matchFlips: [],

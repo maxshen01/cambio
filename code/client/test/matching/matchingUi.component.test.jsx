@@ -38,6 +38,32 @@ async function board(localId = 'p1', source = null, offer = false) {
   return { socket, ...view };
 }
 
+it('keeps a delayed gift actionable after the bar expires and waits for its penalty', async () => {
+  const { socket } = await board();
+  vi.useFakeTimers();
+  act(() => {
+    socket.receive('cambioCalled', { playerId: 'p1' });
+    socket.receive('turnChanged', { playerId: 'p4' });
+    socket.receive('finalMatchGraceStarted', { durationMs: 2750 });
+  });
+  const advice = within(screen.getByRole('complementary', { name: 'Game advice' }));
+  expect(advice.getByText(/2.75 seconds/)).toBeVisible();
+  expect(advice.getByRole('timer')).toHaveStyle({ animationDuration: '2750ms' });
+  fireEvent.click(seat(2).getByRole('button', { name: 'Match slot 1' }));
+  act(() => vi.advanceTimersByTime(2750));
+  expect(screen.queryByRole('timer')).toBeNull();
+  expect(screen.queryByText('Final matching complete')).toBeNull();
+  act(() => { receiveMatch(socket, 'won', 'p1', ref(), true); socket.accept(); });
+  expect(screen.getByText('Give a card')).toBeVisible();
+  fireEvent.click(seat(1).getByRole('button', { name: 'Give slot 1' }));
+  expect(requests(socket).map(item => item.event)).toEqual(['attemptMatch', 'chooseCardToGive']);
+  act(() => socket.receive('cardGiven', { from: ref('p1'), to: ref() }));
+  expect(screen.queryByText('Final matching complete')).toBeNull();
+  act(() => { socket.receive('penaltyCardDrawn', { target: ref('p2', 5) }); socket.accept(); });
+  expect(screen.getByText('Final matching complete')).toBeVisible();
+  expect(screen.queryAllByRole('button').every(button => button.disabled)).toBe(true);
+});
+
 it('matches occupied hand cards, locks immediately, reveals only on confirmation, and restores rejected controls', async () => {
   const { socket } = await board();
   expect(screen.getAllByRole('button', { name: /Match slot/ })).toHaveLength(16);

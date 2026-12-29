@@ -40,7 +40,8 @@ function selectGameContext(state) {
 
   const localGift = state.pendingMatch?.matcherPlayerId === playerId ? state.pendingMatch : null;
   const isReplacing = hasMyDrawnCard && !state.resolvingPower;
-  const isMatching = isPlaying && state.turnPlayerId !== null && Boolean(state.discardTop) && !state.resolvingPower
+  const matchWindowOpen = state.turnPlayerId !== null || state.finalMatchGrace?.expired === false;
+  const isMatching = isPlaying && matchWindowOpen && Boolean(state.discardTop) && !state.resolvingPower
     && state.drawnCard?.playerId !== playerId;
 
   return {
@@ -124,6 +125,9 @@ function selectPowerView(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function selectMatchView(state, { localGift }) {
   return {
+    finalMatchGrace: state.finalMatchGrace,
+    finalMatchSettling: Boolean(state.pendingMatch || state.awaitingMatchEffect || state.pendingRequest?.action === 'attemptMatch'),
+    matchAttempted: state.matchAttempted,
     giftPrompt: localGift?.stage === 'awaitingGift' ? { recipientPlayerId: localGift.recipientPlayerId } : null,
     awaitingGiftPenalty: localGift?.stage === 'awaitingPenalty',
     matchFlips: state.matchFlips,

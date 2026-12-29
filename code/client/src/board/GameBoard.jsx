@@ -74,6 +74,8 @@ export function GameBoard(props) {
       {view.isPlaying && <BoardAdvice descriptionId={descriptionId} context={{
         playerId: identity.playerId, prompt: prompt?.stage === 'viewingPeek' && !canFinishPowerPeek ? null : prompt,
         error: view.error, warning: view.handLimitWarning, feedback: matchFeedback,
+        grace: view.finalMatchGrace, settling: view.finalMatchSettling,
+        attempted: view.matchAttempted, hasDiscard: Boolean(discardTop),
         gift: giftPrompt ? 'awaitingGift' : awaitingGiftPenalty ? 'awaitingPenalty' : null,
         recipientName: players.find(player => player.playerId === giftPrompt?.recipientPlayerId)?.displayName ?? 'the matched player',
       }} />}

@@ -35,6 +35,74 @@ function penalty(socket, target = ref('p1', 5)) {
   socket.receive('penaltyCardDrawn', { target, card: { ...target, faceUp: false, cardId: 88 } });
 }
 
+function enterGrace(socket) {
+  socket.receive('cambioCalled', { playerId: 'p1' });
+  for (const playerId of ['p2', 'p3', 'p4']) socket.receive('turnChanged', { playerId });
+  socket.receive('finalMatchGraceStarted', { durationMs: 2750 });
+}
+
+it('uses the supplied duration once and rejects stale clicks and turn notices', () => {
+  vi.useFakeTimers();
+  const { socket, result } = hook();
+  act(() => enterGrace(socket));
+  const { actions } = result.current;
+  act(() => {
+    vi.advanceTimersByTime(2749);
+    socket.receive('finalMatchGraceStarted', { durationMs: 5000 });
+    socket.receive('turnChanged', { playerId: 'p3' });
+  });
+  expect(result.current.permissions).toMatchObject({ canMatch: true, canDraw: false, canReady: false, canCallCambio: false });
+  expect(result.current.view.turnPlayerId).toBeNull();
+  act(() => { vi.advanceTimersByTime(1); actions.attemptMatch(ref()); });
+  expect(commands(socket)).toEqual([]);
+  expect(result.current.permissions.canMatch).toBe(false);
+});
+
+it('keeps a delayed public flip and its automatic penalty unsettled across expiry', () => {
+  vi.useFakeTimers();
+  const { socket, result } = hook();
+  act(() => {
+    enterGrace(socket);
+    socket.receive('flipCard', { ...ref(), faceUp: true, cardId: 6 });
+    vi.advanceTimersByTime(2750);
+  });
+  expect(result.current.view.finalMatchSettling).toBe(true);
+  act(() => socket.receive('matchResult', { whoFlipped: 'p3', target: ref(), outcome: 'wrong', giftRequired: false }));
+  expect(result.current.view.finalMatchSettling).toBe(true);
+  act(() => penalty(socket, ref('p3', 5)));
+  expect(result.current.view.finalMatchSettling).toBe(false);
+  expect(result.current.state.cards).toContainEqual({ ...ref('p3', 5), faceUp: false });
+});
+
+it.each(['spent', 'empty'])('grace preserves matching restrictions (%s)', reason => {
+  const { socket, result } = hook();
+  act(() => {
+    if (reason === 'spent') match(socket, 'ineligible');
+    else socket.receive('discardPileUpdated', { top: null });
+    enterGrace(socket);
+    result.current.actions.attemptMatch(ref());
+  });
+  expect(result.current.permissions.canMatch).toBe(false);
+  expect(result.current.state.matchAttempted).toBe(reason === 'spent');
+  expect(commands(socket)).toEqual([]);
+});
+
+it.each(['abort', 'deal', 'disconnect', 'unmount'])('cancels final matching on %s', reason => {
+  vi.useFakeTimers();
+  const { socket, result, unmount } = hook();
+  act(() => enterGrace(socket));
+  expect(vi.getTimerCount()).toBe(1);
+  act(() => {
+    if (reason === 'abort') socket.receive('gameAborted', { lobby: { players } });
+    if (reason === 'deal') socket.receive('dealComplete', { cards });
+    if (reason === 'disconnect') socket.disconnect();
+    if (reason === 'unmount') unmount();
+    socket.receive('finalMatchGraceStarted', { durationMs: 2750 });
+  });
+  expect(vi.getTimerCount()).toBe(0);
+  if (reason !== 'unmount') expect(result.current.state.finalMatchGrace).toBeNull();
+});
+
 it('validates occupancy, strips extra fields, and blocks overlapping gameplay before render', () => {
   const { socket, result } = hook();
   const actions = result.current.actions;

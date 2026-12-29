@@ -457,6 +457,28 @@ input {
 .advice-panel__warning { color: #854500; font-weight: 600; }
 .advice-panel__error { color: #962422; font-weight: 600; }
 
+.advice-panel__track {
+  height: 4px;
+  margin: 10px -12px -12px;
+  background: #d4d9dd;
+}
+
+.advice-panel__countdown {
+  height: 100%;
+  background: #c83240;
+  transform-origin: left;
+  animation: final-match-countdown linear forwards;
+}
+
+@keyframes final-match-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advice-panel__countdown { animation-timing-function: steps(4, end); }
+}
+
 /* Below this width the panel could cover the local hand. */
 @media (max-width: 900px) {
   .advice-panel {
