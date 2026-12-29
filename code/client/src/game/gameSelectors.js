@@ -63,7 +63,9 @@ function selectGameView(state, context) {
     allReady: context.allReady,
     connectionStatus: selectConnectionStatus(state, context.hasJoined),
 
-    players: state.players,
+    completedResult: state.completedResult,
+    scoreboard: selectScoreboard(state.completedResult),
+    players: state.completedResult?.players.map(player => player.summary) ?? state.players,
     cards: state.cards,
     turnPlayerId: state.turnPlayerId,
     drawnCard: state.drawnCard,
@@ -75,6 +77,31 @@ function selectGameView(state, context) {
     ...selectCambioView(state),
     ...selectPowerView(state, context),
     ...selectMatchView(state, context),
+  };
+}
+
+/** Rank a copy for display. Only the server decides who won.
+ * @param {GameClientState['completedResult']} result */
+function selectScoreboard(result) {
+  if (!result) return null;
+  const totals = Object.fromEntries(result.scores.map(entry => [entry.playerId, entry]));
+  const standings = result.players.map(({ summary, hand }) => {
+    const { playerId, displayName, seatId } = summary;
+    const { score, cardCount } = totals[playerId];
+    return { playerId, displayName, seatId, hand, score, cardCount, winner: result.winners.includes(playerId) };
+  }).sort((a, b) => a.score - b.score || a.cardCount - b.cardCount || a.seatId - b.seatId);
+
+  let place = 0;
+  const rows = standings.map((entry, index) => {
+    const previous = standings[index - 1];
+    if (!previous || previous.score !== entry.score || previous.cardCount !== entry.cardCount) place = index + 1;
+    return { ...entry, place };
+  });
+  const winners = rows.filter(row => row.winner);
+  const names = new Intl.ListFormat('en').format(winners.map(row => row.displayName));
+  return {
+    rows, winners, announcement: winners.length === 1 ? `${names} wins!` : `${names} share the win!`,
+    caller: rows.find(row => row.playerId === result.cambioCalledBy)?.displayName,
   };
 }
 
@@ -161,7 +188,7 @@ function selectLobbyPermissions(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function canToggleReady(state, context) {
   if (!context.isConnected || !context.hasJoined || context.isPending) return false;
-  if (isPlayingStage(state)) return false;
+  if (isPlayingStage(state) || state.stage === 'roundOver') return false;
   if (!context.localPlayer?.isReady) return true;
   // Only a lobby player can undo readiness before the last confirmation.
   return state.stage === 'lobby' && !context.allReady;

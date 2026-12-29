@@ -15,7 +15,8 @@
  * @property {Connection} connection
  * @property {Identity | null} identity
  * @property {PlayerSummary[]} players
- * @property {'lobby' | 'memorization' | 'active' | 'finalRound'} stage
+ * @property {'lobby' | 'memorization' | 'active' | 'finalRound' | 'roundOver'} stage
+ * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult
  * @property {string | null} turnPlayerId
  * @property {string | null} cambioCalledBy
  * @property {import('../../../shared/protocol.js').HeldCardView | null} drawnCard
@@ -53,6 +54,7 @@
  * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
  * | { type: 'finalMatchGraceStarted', durationMs: number }
  * | { type: 'finalMatchGraceExpired' }
+ * | { type: 'roundOver', result: import('../../../shared/protocol.js').RoundOverView }
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }
@@ -80,6 +82,7 @@ export function initialGameClientState(connected) {
     identity: null,
     players: [],
     stage: 'lobby',
+    completedResult: null,
     cards: [],
     turnPlayerId: null,
     cambioCalledBy: null,

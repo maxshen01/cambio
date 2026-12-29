@@ -531,6 +531,29 @@ input {
 
 .setup-player--flipped .seat__circle { box-shadow: 0 0 0 4px #37852b; }
 .setup-card--match-flip { animation: match-flip 1s ease-in-out; }
+
+/* Rotate inside each slot so the seat's orientation and empty spaces stay fixed. */
+.final-flip {
+  display: grid;
+  transform-style: preserve-3d;
+  animation: final-hand-flip ease-in-out both;
+}
+
+.final-flip .setup-card {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+}
+
+.final-flip .setup-card:last-child { transform: rotateY(180deg); }
+
+@keyframes final-hand-flip {
+  from { transform: perspective(480px) rotateY(0deg); }
+  to { transform: perspective(480px) rotateY(180deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .final-flip { animation: none; transform: rotateY(180deg); }
+}
 .setup-hand__slot--matched { pointer-events: none; }
 .setup-hand__slot--matched .setup-card { opacity: 0.65; }
 
@@ -541,6 +564,114 @@ input {
 
 @media (prefers-reduced-motion: reduce) {
   .setup-card--match-flip { animation: none; }
+}
+
+/* The middle track grows with the results. Seats keep their original rotations. */
+.setup-board[data-reveal="complete"] {
+  display: grid;
+  grid-template-columns: minmax(164px, 1fr) minmax(400px, 480px) minmax(164px, 1fr);
+  grid-template-rows: auto auto auto;
+  gap: 16px;
+  height: auto;
+  padding-block: 8px 20px;
+}
+
+[data-reveal="complete"] .setup-players {
+  display: grid;
+  grid-area: 1 / 1 / 4 / 4;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
+}
+
+[data-reveal="complete"] .setup-player {
+  position: static;
+  transform: none;
+  min-width: 0;
+}
+
+[data-reveal="complete"] .setup-player__details { max-width: min(250px, 100%); }
+[data-reveal="complete"] .setup-player--top { grid-area: 1 / 2; }
+[data-reveal="complete"] .setup-player--left { grid-area: 2 / 1; }
+[data-reveal="complete"] .setup-player--right { grid-area: 2 / 3; }
+[data-reveal="complete"] .setup-player--bottom { grid-area: 3 / 2; }
+[data-reveal="complete"] .setup-artwork-status {
+  grid-area: 4 / 2;
+  position: static;
+  transform: none;
+  justify-self: center;
+}
+
+.scoreboard {
+  grid-area: 2 / 2;
+  align-self: center;
+  min-width: 0;
+  padding: 18px 20px 14px;
+  border: 1px solid #104c39;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #186348, #0d4938);
+  color: #fff;
+  box-shadow: inset 0 0 0 4px #ffffff12, 0 6px 18px #10322826;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.scoreboard:focus-visible { outline: 3px solid #155ea6; outline-offset: 4px; }
+.scoreboard h2 { margin: 0; font-size: 1.55rem; line-height: 1.2; color: #ffe59a; }
+.scoreboard p { margin: 12px 0 0; font-size: 0.875rem; }
+.scoreboard__hands { display: grid; gap: 12px; margin: 14px 0; }
+
+.scoreboard figure {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+}
+
+.scoreboard figcaption { width: 100%; font-weight: 600; }
+.scoreboard .setup-card { width: min(46px, 11%); height: auto; aspect-ratio: 54 / 78; }
+.card-fallback {
+  display: grid;
+  place-items: center;
+  border: 1px solid #b5beb9;
+  border-radius: 4px;
+  background: white;
+  color: #17212b;
+  padding: 2px;
+  font-size: 0.72rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.scoreboard table {
+  width: 100%;
+  border-spacing: 0;
+  background: #fff;
+  color: #17212b;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard :is(th, td) { padding: 7px 8px; }
+.scoreboard :is(th, td):not(:nth-child(2)) { white-space: nowrap; }
+.scoreboard th:nth-child(2) { text-align: left; width: 100%; }
+.scoreboard thead { font-size: 0.78rem; color: #47535e; }
+.scoreboard tbody :is(th, td) { border-top: 1px solid #dce6e1; }
+.scoreboard tbody th { font-weight: 500; }
+.scoreboard td:last-child { font-weight: 700; }
+.scoreboard__winner { background: #e3f5df; color: #13472c; }
+.scoreboard__badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: white;
+  background: #196042;
 }
 
 @media (max-width: 540px) {

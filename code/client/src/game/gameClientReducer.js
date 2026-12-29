@@ -3,7 +3,7 @@ import { acknowledgeCommand, acknowledgeJoin, rejectCommand, timeOutCommand } fr
 import { receiveCambioCalled, startFinalMatchGrace, expireFinalMatchGrace } from './cambioTransitions.js';
 import {
   applyDeal, beginTurn, clearDisconnectedSession, confirmReadiness,
-  receiveDrawnCard, resolveDiscard, resolveSwap, returnToLobby,
+  receiveDrawnCard, receiveRoundOver, resolveDiscard, resolveSwap, returnToLobby,
 } from './gameTransitions.js';
 import { clearedPowerState, activatePower, receivePowerPeek } from './powerTransitions.js';
 import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
@@ -71,6 +71,8 @@ export function gameClientReducer(state, action) {
       return startFinalMatchGrace(state, action.durationMs);
     case 'finalMatchGraceExpired':
       return expireFinalMatchGrace(state);
+    case 'roundOver':
+      return receiveRoundOver(state, action.result);
     case 'drawnCardReceived':
       return receiveDrawnCard(state, action.card);
     case 'discardPileReceived':

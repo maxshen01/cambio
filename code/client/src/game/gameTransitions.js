@@ -33,6 +33,7 @@ export function applyDeal(state, cards) {
   return {
     ...state,
     stage: 'memorization',
+    completedResult: null,
     cambioCalledBy: null,
     awaitingExposedTop: false,
     ...clearedMatchingState(),
@@ -77,7 +78,7 @@ export function confirmReadiness(state, playerId, isReady) {
  * @returns {GameClientState}
  */
 export function beginTurn(state, playerId) {
-  if (state.connection !== 'connected' || !state.identity || state.stage === 'lobby'
+  if (state.connection !== 'connected' || !state.identity || state.stage === 'lobby' || state.stage === 'roundOver'
     || playerId === state.cambioCalledBy || (state.stage === 'finalRound' && state.turnPlayerId === null)
     || !state.players.some(player => player.playerId === playerId)) return state;
   return {
@@ -203,6 +204,7 @@ export function returnToLobby(state, players) {
     ...state,
     players,
     stage: 'lobby',
+    completedResult: null,
     cambioCalledBy: null,
     awaitingExposedTop: false,
     ...clearedMatchingState(),
@@ -218,6 +220,43 @@ export function returnToLobby(state, players) {
     movement: null,
     error: null,
   };
+}
+
+/** Replace all temporary hand information together, regardless of local grace timing.
+ * @param {GameClientState} state
+ * @param {import('../../../shared/protocol.js').RoundOverView} result
+ * @returns {GameClientState}
+ */
+export function receiveRoundOver(state, result) {
+  if (state.connection !== 'connected' || !state.identity || state.stage !== 'finalRound') return state;
+  if (!isValidRoundResult(state, result)) return state;
+
+  return {
+    ...state,
+    ...clearedMatchingState(),
+    ...clearedPowerState(),
+    stage: 'roundOver', completedResult: result,
+    players: result.players.map(player => player.summary),
+    cards: result.players.flatMap(player => player.hand),
+    turnPlayerId: null, drawnCard: null, discardTop: null, movement: null,
+    awaitingTurn: false, awaitingExposedTop: false, pendingRequest: null,
+    readyPending: false, error: null,
+  };
+}
+
+/** @param {GameClientState} state
+ * @param {import('../../../shared/protocol.js').RoundOverView} result */
+function isValidRoundResult(state, result) {
+  if (result.phase !== 'roundOver' || result.cambioCalledBy !== state.cambioCalledBy) return false;
+  if (result.players.length !== 4 || result.scores.length !== 4 || state.players.length !== 4) return false;
+  if (!result.winners.length || !result.winners.every(id => state.players.some(player => player.playerId === id))) return false;
+
+  return state.players.every(({ playerId, seatId }) => {
+    const player = result.players.find(({ summary }) => summary.playerId === playerId && summary.seatId === seatId);
+    const score = result.scores.find(entry => entry.playerId === playerId);
+    if (!player || !score || score.cardCount !== player.hand.length) return false;
+    return player.hand.every(card => card.faceUp && card.playerId === playerId);
+  });
 }
 
 /** Connection loss is terminal and clears membership and private display state.

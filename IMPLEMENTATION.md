@@ -48,7 +48,7 @@ When play would return to the caller, the server clears the turn, sets the [conf
 
 All four boards show the duration and a shrinking bar in the [advice panel](code/client/src/advice/AdvicePanel.jsx). Players with an unused attempt and a discard can match, including while someone else owes a gift. Starting grace preserves existing attempts. The [client timer](code/client/src/game/gameEventHandlers.js) stops new attempts locally. The server accepts [matches](code/server/src/game/matching.js) strictly before its own deadline, so a last-moment click can arrive too late.
 
-Boards still process delayed results and allow required gifts after expiry. Once time runs out and outstanding matches, gifts and automatic penalties [settle](code/server/src/game/matchSettlement.js), the panel shows **Final matching complete**. Gameplay stays locked with hands concealed.
+Boards still process delayed results and allow required gifts after expiry. The panel can briefly show **Final matching complete** while waiting for the server result. Only `roundOver` reveals the hands.
 
 ## Scoring and results
 
@@ -57,6 +57,10 @@ At the final matching deadline, the [server timer](code/server/src/sockets/round
 The [server scoring engine](code/server/src/game/scoring.js) calculates totals from the cards remaining in each hand. The lowest total wins, with fewer cards breaking a tie. Players still tied share victory in seat order. Calling Cambio has no effect on the score.
 
 The server [saves a frozen result](code/server/src/game/roundCompletion.js) separate from live player records, clears gameplay and readiness, and rejects further play. Only the four participants receive `roundOver` with all hands face up, the caller, scores, card counts and winners, followed by `gameOver` with the same winner IDs.
+
+On `roundOver`, the [client](code/client/src/game/gameTransitions.js) replaces temporary flips with the server's final hands and removes gameplay controls, piles and advice. Once the artwork is ready, all occupied slots [flip together](code/client/src/cards/useFinalReveal.js) over 600 ms, followed by a 500 ms pause. Reduced motion skips both. Cards stay face up in their original positions, including gaps left by removed cards.
+
+After the reveal, a persistent green [scoreboard](code/client/src/board/Scoreboard.jsx) announces the winners and shows each winning hand separately. Empty hands are labelled. The standings show all four players, card counts and scores, mark the local player and identify who called Cambio. Equal scores and card counts share a place in seat order. The centre of the board expands to keep the hands around it visible. If artwork fails, card names appear in its place and players can retry without replaying the reveal.
 
 ## Recovery and connection handling
 
@@ -68,8 +72,7 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 
 ## Known limitations and unimplemented features
 
-- The board heading temporarily announces who called Cambio. The final presentation is undecided.
-- The board still shows **Final matching complete** with hands concealed. The client does not yet display the server results. Rematches and post-game seat replacement are unavailable. Restart the server for another game after scoring.
+- Rematches and post-game seat replacement are unavailable. Restart the server for another game after scoring.
 - There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
@@ -89,7 +92,9 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-10, IT-11 — Server final matching | [Deadline and settlement](code/server/test/matching/matchSettlement.unit.test.js), [private late rejections and late gifts](code/server/test/matching/finalGrace.integration.test.js), [overflow, missing penalties and redeal](code/server/test/matching/matchingRecovery.integration.test.js) |
 | IT-10, IT-11 — Scoring rules | [Card values, hand totals, tie-breaks and joint winners](code/server/test/scoring/scoring.unit.test.js) |
 | IT-10, IT-11 — Automatic completion | [Deadline, gift ordering, participant-only results, stale callbacks and fault recovery](code/server/test/scoring/roundCompletion.integration.test.js) |
+| IT-10, IT-11 — Final hands | [Four boards with identical final faces](code/client/test/turns/finalRound.integration.test.jsx), [timing, reduced motion, late events and cleanup](code/client/test/turns/finalReveal.component.test.jsx) |
+| IT-10, IT-11 — Scoreboard | [Rankings, joint winners, empty hands and persistent results](code/client/test/turns/finalReveal.component.test.jsx), [artwork failure and retry](code/client/test/cards/artworkLoading.component.test.jsx) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 
-Client hand reveals and results display for IT-10 and IT-11 remain unverified. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.
+The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.

@@ -12,7 +12,7 @@ import { cancelAcknowledgement } from './sessionControl.js';
  */
 
 /** @param {Subscription} sub
- * @returns {Omit<import('../../../shared/protocol.js').ServerEvents, 'roundOver' | 'gameOver'> & {
+ * @returns {Omit<import('../../../shared/protocol.js').ServerEvents, 'gameOver'> & {
  *   connect: () => void, connect_error: () => void, disconnect: () => void
  * }}
  */
@@ -32,6 +32,7 @@ export function createGameEventHandlers(sub) {
     turnChanged: notice => onTurn(sub, notice),
     cambioCalled: notice => onCambioCalled(sub, notice),
     finalMatchGraceStarted: ({ durationMs }) => onFinalMatchGraceStarted(sub, durationMs),
+    roundOver: result => onRoundOver(sub, result),
     cardDrawn: card => onDrawn(sub, card),
     discardPileUpdated: notice => onPile(sub, notice),
     cardSwapped: notice => onSwapped(sub, notice),
@@ -173,6 +174,19 @@ function onFinalMatchGraceStarted(sub, durationMs) {
     }
   }, durationMs);
   logClientEvent('finalMatchGraceStarted', 'received', { durationMs });
+}
+
+/** Final settlement can precede the giver's command acknowledgement.
+ * @param {Subscription} sub
+ * @param {import('../../../shared/protocol.js').RoundOverView} result */
+function onRoundOver(sub, result) {
+  if (!isCurrent(sub)) return;
+  const previous = sub.guard.state;
+  sub.dispatch({ type: 'roundOver', result });
+  if (sub.guard.state === previous) return;
+  clearMatchTimers(sub);
+  cancelAcknowledgement(sub.guard);
+  logClientEvent('roundOver', 'received');
 }
 
 /** @param {Subscription} sub

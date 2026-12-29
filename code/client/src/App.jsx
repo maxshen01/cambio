@@ -23,7 +23,7 @@ export function App({ socket }) {
     <main className="lobby">
       <div className={`lobby__content${stage !== 'lobby' ? ' lobby__content--setup' : ''}`} inert={showJoinDialog ? true : undefined}>
         <h1 className="lobby__title" aria-live="polite">
-          {view.callerName ? `${view.callerName} called Cambio` : title}
+          {view.callerName && !view.completedResult ? `${view.callerName} called Cambio` : title}
         </h1>
         {!showJoinDialog && !view.isPlaying && error && <p className="lobby__error" role="alert">{error.message}</p>}
         {stage !== 'lobby' && identity ? (
