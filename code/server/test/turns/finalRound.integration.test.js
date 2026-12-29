@@ -1,4 +1,5 @@
 // The last turn publishes its card effects before grace and never names another turn holder.
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchRoom, matchTarget, sendMatchAction, expectPublic, expectMatchError } from '../helpers/matchRoom.js';
 
@@ -6,6 +7,9 @@ for (const empty of [false, true]) {
   test(`last discard pickup publishes grace after ${empty ? 'placement' : 'replacement'}`, async t => {
     const room = await matchRoom(t);
     const { gameState: state, clients } = room;
+    t.mock.method(Date, 'now', () => 5000);
+    if (empty) state.finalMatchGraceMs = 2750;
+    const durationMs = empty ? 2750 : 1000;
     state.phase = 'finalRound';
     state.cambioCalledBy = clients[1].id;
     state.players[1].calledCambio = true;
@@ -26,7 +30,8 @@ for (const empty of [false, true]) {
       expected.push({ event: 'cardSwapped', payload: { kind: 'drawn', ...target } },
         { event: 'discardPileUpdated', payload: { top: { cardId: displaced } } });
     }
-    expectPublic(room, [...expected, { event: 'finalMatchGraceStarted', payload: { durationMs: 1000 } }]);
+    expectPublic(room, [...expected, { event: 'finalMatchGraceStarted', payload: { durationMs } }]);
+    assert.equal(state.finalMatchGraceDeadline, 5000 + durationMs);
     await expectMatchError(room, 1, 'drawCard', { source: 'deck' }, 'NOT_YOUR_TURN');
   });
 }

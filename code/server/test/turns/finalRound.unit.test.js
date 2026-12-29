@@ -38,7 +38,8 @@ for (const caller of ['p1', 'p2', 'p3', 'p4']) {
     }
     expectGrace(state);
     rejectsUnchanged(state, () => drawCard(state, caller, { source: 'deck' }), 'NOT_YOUR_TURN');
-    rejectsUnchanged(state, () => attemptMatch(state, caller, { target: slot(caller) }), 'MATCH_NOT_AVAILABLE');
+    attemptMatch(state, caller, { target: slot(caller) });
+    assert.deepEqual(state.matchAttemptedBy, new Set([caller]));
   });
 }
 
@@ -90,5 +91,12 @@ for (const empty of [false, true]) {
     expectGrace(state);
     assert.equal(state.discardPile.topMatchStatus, empty ? 'exposed' : 'eligible');
     assert.equal(state.matchAttemptedBy.has('p4'), empty);
+    if (empty) {
+      rejectsUnchanged(state, () => attemptMatch(state, 'p4', { target: slot('p2') }), 'MATCH_NOT_AVAILABLE');
+      const action = attemptMatch(state, 'p3', { target: slot('p2') });
+      assert.equal(action.result.outcome, 'ineligible');
+      assert.equal(action.penalty, null);
+      assert.deepEqual(state.matchAttemptedBy, new Set(['p4', 'p3']));
+    }
   });
 }

@@ -14,14 +14,15 @@ import { isLiveGame } from './recovery.js';
  * This decision primitive does not apply penalties or create a pending gift.
  * matchSettlement.js owns the complete action and its mandatory additions.
  * @param {GameState} state @param {string} id @param {unknown} payload
- * @param {() => number} [random]
+ * @param {() => number} [random] @param {() => number} [now]
  * @returns {MatchDecision}
  */
-export function resolveMatchAttempt(state, id, payload, random = Math.random) {
+export function resolveMatchAttempt(state, id, payload, random = Math.random, now = Date.now) {
+  const withinWindow = isMatchWindowOpen(state, now);
   const matcher = state.players.find(player => player.id === id && player.connected);
   if (!matcher) throw new DomainError('NOT_IN_ROOM', 'You are not in this room.');
   const top = state.discardPile.cards.at(-1);
-  if (!isLiveGame(state) || state.turn === null || state.turnStep === 'resolvingPower'
+  if (!withinWindow || state.turnStep === 'resolvingPower'
     || matcher.drawnCard || state.matchAttemptedBy.has(id) || !top) {
     throw new DomainError('MATCH_NOT_AVAILABLE', 'Matching is not available right now.');
   }
@@ -36,6 +37,14 @@ export function resolveMatchAttempt(state, id, payload, random = Math.random) {
     refillDeck(state, random);
   }
   return { flip, result: { target, whoFlipped: id, outcome } };
+}
+
+/** Only final grace allows a match without a turn. Check once before resolving the flip.
+ * @param {GameState} state @param {() => number} now
+ */
+function isMatchWindowOpen(state, now) {
+  if (state.finalMatchGraceDeadline === null) return isLiveGame(state) && state.turn !== null;
+  return state.phase === 'finalRound' && now() < state.finalMatchGraceDeadline;
 }
 
 /** Resolve occupancy from current server state, without trusting client card metadata.

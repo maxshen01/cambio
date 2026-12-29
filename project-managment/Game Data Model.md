@@ -57,6 +57,7 @@ The exact `Power`, `Rank`, and `Suit` unions are declared in [server game types]
 - `pendingMatch` stores the winning matcher, recipient, and `awaitingGift` stage while a gift is pending; otherwise null. At most one gift can be pending.
 - `phase` distinguishes the undealt lobby (`lobby`), opening card review (`memorization`), live play (`active`), the other players' final turns and grace (`finalRound`), completed results (`roundOver`), and abort (`gameAborted`). Abort resets back to the `lobby` phase.
 - `cambioCalledBy` references the caller immediately; it can be non-null while phase remains `active` during that player's unfinished turn.
+- `finalMatchGraceMs` is the configured room duration in milliseconds (default 1000). It survives deals and resets.
 - `finalMatchGraceDeadline` is the server-clock deadline in milliseconds, otherwise null. Retain it after expiry while an accepted gift settles; clear it on scoring/reset.
 - `winners` stores final winner IDs in seat order, otherwise empty. Per-player totals remain in `Player.score`.
 

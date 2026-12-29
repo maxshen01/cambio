@@ -1,10 +1,12 @@
 // Constructs fresh room state and resets setup while retaining seated player identities.
 import { resetPlayerForRound } from './player.js';
+import { DEFAULT_FINAL_MATCH_GRACE_MS } from '../config.js';
 
 /** Create an empty, undealt room. Other game fields start without a pending turn or action.
+ * @param {number} [finalMatchGraceMs] Room setting retained across deals and resets.
  * @returns {import("./types.js").GameState}
  */
-export function createGameState() {
+export function createGameState(finalMatchGraceMs = DEFAULT_FINAL_MATCH_GRACE_MS) {
   return {
     players: [],
     deck: { cards: [] },
@@ -16,6 +18,7 @@ export function createGameState() {
     matchAttemptedBy: new Set(),
     phase: 'lobby',
     cambioCalledBy: null,
+    finalMatchGraceMs,
     finalMatchGraceDeadline: null,
     winners: [],
   };
@@ -26,7 +29,7 @@ export function createGameState() {
  * @param {import('./types.js').Player[]} players
  */
 export function resetSetup(state, players) {
-  Object.assign(state, createGameState(), { players });
+  Object.assign(state, createGameState(state.finalMatchGraceMs), { players });
   for (const player of players) {
     resetPlayerForRound(player);
   }

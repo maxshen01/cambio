@@ -90,7 +90,7 @@ Manual scenarios below require human validation; non-browser checks do not estab
 
 - **Start:** An active turn with known hands, deck order, and first player. Use a known scoring fixture, including a red queen or king and a joker, whose expected scores and winner are calculated before the test.
 - **Actions:** The current player calls Cambio before finishing their turn. Complete that turn, then complete one turn for each other player in clockwise order. Advance the controlled clock past the grace deadline without a pending gift.
-- **Expected:** Cambio is announced immediately without clearing the current turn or pending work. Completing it starts the other three players' final turns clockwise; the caller gets none. After the third, a 1000ms final grace starts instead of another turn notice. At expiry, fully revealed hands, scores, and seat-ordered winners arrive in `roundOver`, followed by identical winner IDs in `gameOver`. Turn/pending state clears and the result is terminal.
+- **Expected:** Cambio is announced immediately without clearing the current turn or pending work. Completing it starts the other three players' final turns clockwise; the caller gets none. After the third, the configured final grace (1000 ms by default) starts instead of another turn notice. At expiry, fully revealed hands, scores, and seat-ordered winners arrive in `roundOver`, followed by identical winner IDs in `gameOver`. Turn/pending state clears and the result is terminal.
 - **Contract:** [Cambio and endgame](Events%20Contract.md#cambio--endgame-events) and [shared GameStateView](Events%20Contract.md#server-to-frontend).
 
 ### IT-11 — Accepted match settles after the grace deadline

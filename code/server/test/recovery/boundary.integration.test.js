@@ -6,7 +6,7 @@ import { createServer } from '../../src/server.js';
 import { createGameState } from '../../src/game/state.js';
 
 test('unexpected join failure after mutation resets the injected room and suppresses cleanup broadcasts', t => {
-  const gameState = createGameState();
+  const gameState = createGameState(2750);
   const server = createServer({ gameState });
   t.after(() => server.io.close());
   const socket = new EventEmitter();
@@ -25,7 +25,7 @@ test('unexpected join failure after mutation resets the injected room and suppre
 
   assert.doesNotThrow(() => socket.emit('joinRoom', { displayName: 'Alice' }, () => assert.fail('Unexpected acknowledgement during recovery')));
   assert.equal(server.gameState, gameState);
-  assert.deepEqual(gameState, createGameState());
+  assert.deepEqual(gameState, createGameState(2750));
   assert.equal(cleanupCount, 1);
   assert.equal(broadcasts, 0);
 });

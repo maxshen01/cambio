@@ -1,7 +1,7 @@
 // Mandatory settlement integrates decisions/additions while keeping turn state suspended.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attemptMatch, chooseCardToGive } from '../../src/game/matchSettlement.js';
+import { attemptMatch, chooseCardToGive, isFinalMatchingComplete } from '../../src/game/matchSettlement.js';
 import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
 import { usePower, skipPower, choosePowerTargets, choosePowerSwap, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { activeGame, allCards, rejectsUnchanged } from '../helpers/activeGame.js';
@@ -25,6 +25,54 @@ function fixture() {
   putCard(state, 'p4', 1, 6);
   return state;
 }
+
+function graceFixture() {
+  const state = fixture();
+  state.players[1].calledCambio = true;
+  return Object.assign(state, {
+    phase: 'finalRound', cambioCalledBy: 'p2', turn: null, turnStep: null, finalMatchGraceDeadline: 6000,
+  });
+}
+
+for (const elapsed of [0, 999, 1000, 1001]) {
+  test(`final self-match at ${elapsed} ms uses a strict deadline`, () => {
+    const state = graceFixture();
+    const now = () => 5000 + elapsed;
+    const match = () => attemptMatch(state, 'p3', target('p3'), Math.random, now);
+    if (elapsed < 1000) assert.equal(match().result.outcome, 'won');
+    else rejectsUnchanged(state, match, 'MATCH_NOT_AVAILABLE');
+    assert.equal(isFinalMatchingComplete(state, now), elapsed >= 1000);
+    assert.equal(state.finalMatchGraceDeadline, 6000);
+  });
+}
+
+test('a missing discard blocks grace and a missing deadline cannot finish a round', () => {
+  const state = graceFixture();
+  state.discardPile = { cards: [], topMatchStatus: null };
+  rejectsUnchanged(state, () => attemptMatch(state, 'p3', target('p3'), Math.random, () => 5000), 'MATCH_NOT_AVAILABLE');
+  state.finalMatchGraceDeadline = null;
+  assert.equal(isFinalMatchingComplete(state), false);
+  assert.equal(isFinalMatchingComplete(fixture()), false);
+});
+
+test('expiry waits for both the accepted gift and its automatic penalty', () => {
+  const state = graceFixture();
+  const expired = () => 6000;
+  const gift = state.players[1].hand[0].card;
+  const penalty = state.deck.cards.at(-1);
+  attemptMatch(state, 'p2', target('p3'), Math.random, () => 5999);
+  assert.equal(isFinalMatchingComplete(state, expired), false);
+  rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p1')), 'INVALID_GIFT_TARGET');
+  assert.equal(isFinalMatchingComplete(state, expired), false);
+  assert.equal(chooseCardToGive(state, 'p2', target('p2')).kind, 'settled');
+  const hand = state.players[2].hand;
+  assert.equal(hand.find(slot => slot.handSlotId === 1).card, gift);
+  assert.equal(hand.find(slot => slot.handSlotId === 5).card, penalty);
+  assert.equal(isFinalMatchingComplete(state, expired), true);
+  assert.equal(state.phase, 'finalRound');
+  assert.equal(state.turn, null);
+  assert.deepEqual(state.winners, []);
+});
 
 function resizeHand(state, player, count) {
   state.deck.cards.unshift(...player.hand.map(slot => slot.card));

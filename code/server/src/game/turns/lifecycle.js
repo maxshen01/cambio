@@ -5,8 +5,6 @@ import { DomainError } from '../domainError.js';
 import { refillDeck } from '../deck.js';
 /** @typedef {import('../types.js').GameState} GameState */
 
-export const FINAL_MATCH_GRACE_MS = 1000;
-
 /** Validate membership, turn ownership, and settlement before changing round fields.
  * @param {GameState} state @param {string} id
  */
@@ -35,14 +33,15 @@ export function finishTurn(state, player, discarded, random) {
 /** Pass play clockwise, stopping before the caller would take a second turn.
  * Starting grace preserves the current pile and match allowances.
  * @param {GameState} state @param {import('../types.js').Player} player
+ * @param {() => number} [now]
  */
-export function advanceTurn(state, player) {
+export function advanceTurn(state, player, now = Date.now) {
   const next = nextPlayerInSeatOrder(state.players, player.id);
   if (player.id === state.cambioCalledBy) state.phase = 'finalRound';
   if (next.id === state.cambioCalledBy) {
     state.turn = null;
     state.turnStep = null;
-    state.finalMatchGraceDeadline = Date.now() + FINAL_MATCH_GRACE_MS;
+    state.finalMatchGraceDeadline = now() + state.finalMatchGraceMs;
     return;
   }
   state.turn = next.id;

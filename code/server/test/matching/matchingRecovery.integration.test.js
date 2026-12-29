@@ -1,7 +1,7 @@
 // Matching recovery uses real departures and the shared boundary, with no partial additions.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchRoom, matchTarget, putMatchCard, resizeMatchHand, sendMatchAction } from '../helpers/matchRoom.js';
+import { graceRoom, matchRoom, matchTarget, putMatchCard, resizeMatchHand, sendMatchAction } from '../helpers/matchRoom.js';
 import { nextEvent } from '../helpers/socket.js';
 import { join, confirmReady } from '../helpers/room.js';
 import { createGameState } from '../../src/game/state.js';
@@ -20,15 +20,16 @@ function assertReset(room, count) {
   assert.deepEqual(room.records[4], []);
 }
 
-for (const gift of [false, true]) {
-  test(`${gift ? 'gift recipient' : 'wrong matcher'} overflow disconnects only the affected player and aborts once`, async t => {
-    const room = await matchRoom(t);
+for (const [gift, setup] of [[false, matchRoom], [true, matchRoom], [false, graceRoom], [true, graceRoom]]) {
+  test(`${setup.name}: ${gift ? 'gift recipient' : 'wrong matcher'} overflow disconnects only the affected player and aborts once`, async t => {
+    const room = await setup(t);
     const state = room.gameState;
     const affected = gift ? 3 : 0;
     const affectedId = room.clients[affected].id;
     resizeMatchHand(state, affected, 8);
     putMatchCard(state, affected, 1, gift ? 5 : 6);
     if (gift) await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 3));
+    if (gift && setup === graceRoom) room.setElapsed(1001);
     room.clear();
     const giverHand = state.players[1].hand;
     const recipientHand = state.players[affected].hand;
@@ -64,12 +65,13 @@ for (const gift of [false, true]) {
   });
 }
 
-for (const kind of ['wrong', 'emptyMatcher', 'gift']) {
-  test(`unavailable ${kind} mandatory penalty aborts with SERVER_ERROR and no partial additions`, async t => {
-    const room = await matchRoom(t);
+for (const [kind, setup] of [['wrong', matchRoom], ['emptyMatcher', matchRoom], ['gift', matchRoom], ['gift', graceRoom]]) {
+  test(`${setup.name}: unavailable ${kind} mandatory penalty aborts with SERVER_ERROR and no partial additions`, async t => {
+    const room = await setup(t);
     const state = room.gameState;
     if (kind === 'emptyMatcher') resizeMatchHand(state, 1, 0);
     if (kind === 'gift') await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 3));
+    if (setup === graceRoom) room.setElapsed(1001);
     state.deck.cards = [];
     room.clear();
     const originalHands = state.players.map(player => player.hand);
@@ -94,9 +96,9 @@ for (const kind of ['wrong', 'emptyMatcher', 'gift']) {
   });
 }
 
-for (const departing of [1, 3]) {
-  test(`disconnecting the gift ${departing === 1 ? 'matcher' : 'recipient'} clears settlement and allows replacement/redeal`, async t => {
-    const room = await matchRoom(t);
+for (const [departing, setup] of [[1, matchRoom], [3, matchRoom], [1, graceRoom]]) {
+  test(`${setup.name}: disconnecting the gift ${departing === 1 ? 'matcher' : 'recipient'} clears settlement and allows replacement/redeal`, async t => {
+    const room = await setup(t);
     await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 3));
     room.clear();
     const departedId = room.clients[departing].id;
@@ -120,6 +122,7 @@ for (const departing of [1, 3]) {
     await Promise.all(deals);
     assert.ok(room.gameState.players.every(player => player.hand.length === 4));
     assert.equal(room.gameState.pendingMatch, null);
+    assert.equal(room.gameState.finalMatchGraceDeadline, null);
   });
 }
 

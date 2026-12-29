@@ -36,6 +36,7 @@
  * @property {Set<string>} matchAttemptedBy Server-only accepted attempts since the most recent discard.
  * @property {'lobby' | 'memorization' | 'active' | 'finalRound' | 'roundOver' | 'gameAborted'} phase
  * @property {string | null} cambioCalledBy
+ * @property {number} finalMatchGraceMs Room duration in milliseconds.
  * @property {number | null} finalMatchGraceDeadline
  * @property {string[]} winners
  */

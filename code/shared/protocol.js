@@ -68,7 +68,7 @@
  * @property {(payload: DealComplete) => void} dealComplete
  * @property {(payload: TurnChanged) => void} turnChanged
  * @property {(payload: { playerId: string }) => void} cambioCalled
- * @property {(payload: { durationMs: 1000 }) => void} finalMatchGraceStarted
+ * @property {(payload: { durationMs: number }) => void} finalMatchGraceStarted
  * @property {(payload: CardDrawnNotice) => void} cardDrawn
  * @property {(payload: DiscardPileUpdated) => void} discardPileUpdated
  * @property {(payload: CardSwapNotice) => void} cardSwapped

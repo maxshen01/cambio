@@ -18,10 +18,10 @@ import { isLiveGame } from './recovery.js';
  * adapter can publish flip/result before aborting; no failed addition is published.
  * Only slot references leave addition helpers here, never gift or penalty faces.
  * @param {GameState} state @param {string} id @param {unknown} payload
- * @param {() => number} [random] @returns {MatchAttempt}
+ * @param {() => number} [random] @param {() => number} [now] @returns {MatchAttempt}
  */
-export function attemptMatch(state, id, payload, random = Math.random) {
-  const decision = resolveMatchAttempt(state, id, payload, random);
+export function attemptMatch(state, id, payload, random = Math.random, now = Date.now) {
+  const decision = resolveMatchAttempt(state, id, payload, random, now);
   const matcher = state.players.find(player => player.id === id);
   if (!matcher) throw new Error('Matcher missing after match validation');
   const opponentWin = decision.result.outcome === 'won' && decision.result.target.playerId !== id;
@@ -54,9 +54,17 @@ export function attemptMatch(state, id, payload, random = Math.random) {
   return { flip: decision.flip, result, penalty, recovery };
 }
 
+/** Only a gift can outlast the deadline. Its pending flag covers both additions.
+ * @param {GameState} state @param {() => number} [now]
+ */
+export function isFinalMatchingComplete(state, now = Date.now) {
+  return state.phase === 'finalRound' && state.finalMatchGraceDeadline !== null
+    && now() >= state.finalMatchGraceDeadline && state.pendingMatch === null;
+}
+
 /** Revalidate a mandatory gift against current state, then commit both additions.
  * Expected failures preserve the pending gift and transfer nothing; the adapter must
- * abort on recovery outcomes. Successful settlement resumes the existing turn step.
+ * abort on recovery outcomes. Accepted gifts remain mandatory even after grace expires.
  * @param {GameState} state @param {string} id @param {unknown} payload
  * @param {() => number} [random] @returns {GiftSettlement}
  */
