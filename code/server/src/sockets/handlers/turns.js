@@ -18,9 +18,10 @@ import { logSocket } from "../log.js";
  * @param {import('../types.js').GameSocket} socket
  * @param {import('../../game/types.js').GameState} state
  * @param {import('../types.js').GameBoundary} run
+ * @param {() => void} startCompletionTimer
  * @param {() => number} [random]
  */
-export function registerTurns(io, socket, state, run, random = Math.random) {
+export function registerTurns(io, socket, state, run, startCompletionTimer, random = Math.random) {
     const command = createCommandBoundary(run, socket);
     socket.on("callCambio", (payload, ack) =>
         command("callCambio", ack, () => {
@@ -75,6 +76,7 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
     function publishResolution() {
         publishDiscardPile();
         if (state.turn === null) {
+            startCompletionTimer();
             io.to(PLAYER_ROOM).emit("finalMatchGraceStarted", { durationMs: state.finalMatchGraceMs });
         } else {
             io.to(PLAYER_ROOM).emit("turnChanged", { playerId: state.turn });

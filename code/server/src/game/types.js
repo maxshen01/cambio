@@ -39,5 +39,6 @@
  * @property {number} finalMatchGraceMs Room duration in milliseconds.
  * @property {number | null} finalMatchGraceDeadline
  * @property {string[]} winners
+ * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult Frozen independently of live seats.
  */
 export {};

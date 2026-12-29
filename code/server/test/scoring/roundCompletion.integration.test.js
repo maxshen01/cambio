@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { timedFinalRoom, matchTarget, sendMatchAction, expectMatchError, expectPublic } from '../helpers/matchRoom.js';
+import { nextEvent } from '../helpers/socket.js';
+
+test('idle expiry publishes the same complete result once to the four participants only', async t => {
+  const room = await timedFinalRoom(t);
+  const { gameState: state, timers, clients } = room;
+  const ids = clients.map(client => client.id);
+  const players = state.players.map(({ id, displayName, seatId, hand }) => ({
+    summary: { playerId: id, displayName, seatId, connected: true, isReady: false },
+    hand: hand.map(({ handSlotId, card }) => ({ playerId: id, handSlotId, faceUp: true, cardId: card.cardId })),
+  }));
+  const winners = [ids[3]];
+  const scores = [30, 32, 21, 7].map((score, index) => ({ playerId: ids[index], score, cardCount: 4 }));
+  state.players.reverse();
+  room.setElapsed(2749);
+  timers[0].callback();
+  await room.drain();
+  expectPublic(room, []);
+  assert.equal(state.completedResult, null);
+  assert.equal(timers[1].delay, 1);
+  room.setElapsed(2750);
+  timers[1].callback();
+  timers[1].callback();
+  await room.drain();
+  const result = {
+    phase: 'roundOver', players, winners, scores, cambioCalledBy: ids[1],
+    discardTop: { cardId: 5 }, drawnCard: null, drawnFrom: null,
+    turnPlayerId: null, turnStep: null, powerPrompt: null, matchStage: null,
+    giftPrompt: null, matchingAllowed: false, finalMatchGraceActive: false,
+  };
+  expectPublic(room, [{ event: 'roundOver', payload: result }, { event: 'gameOver', payload: { winners } }]);
+  assert.deepEqual(state.completedResult, result);
+  assert.deepEqual(state.players.map(player => player.score), [7, 21, 32, 30]);
+  assert.deepEqual(state.winners, winners);
+  assert.equal(state.phase, 'roundOver');
+  assert.equal(state.finalMatchGraceDeadline, null);
+  assert.ok(state.players.every(player => !player.isReady && !player.drawnCard && !player.drawnCardRevealed));
+  await expectMatchError(room, 0, 'attemptMatch', matchTarget(room, 0), 'MATCH_NOT_AVAILABLE');
+  await expectMatchError(room, 0, 'chooseCardToGive', matchTarget(room, 0), 'GIFT_NOT_AVAILABLE');
+  await expectMatchError(room, 0, 'drawCard', { source: 'deck' }, 'NOT_YOUR_TURN');
+  await expectMatchError(room, 0, 'ready', {}, 'READY_NOT_AVAILABLE');
+  state.players[0].displayName = 'Changed';
+  state.players[0].isReady = true;
+  state.players[0].hand.pop();
+  state.winners.length = 0;
+  assert.deepEqual(state.completedResult, result);
+  assert.throws(() => { state.completedResult.players[0].hand[0].cardId = 99; }, TypeError);
+  assert.throws(() => state.completedResult.winners.pop(), TypeError);
+});
+
+for (const timing of ['before expiry', 'after timer', 'before delayed timer']) {
+  test(`gift settles ${timing}: score the gift and penalty exactly once`, async t => {
+    const room = await timedFinalRoom(t);
+    const { gameState: state, timers } = room;
+    await sendMatchAction(room, 1, 'attemptMatch', matchTarget(room, 3));
+    room.clear();
+    if (timing !== 'before expiry') room.setElapsed(2751);
+    if (timing === 'after timer') {
+      timers[0].callback();
+      await room.drain();
+      expectPublic(room, []);
+      assert.equal(state.phase, 'finalRound');
+    }
+    await sendMatchAction(room, 1, 'chooseCardToGive', matchTarget(room, 1));
+    if (timing === 'before expiry') {
+      assert.equal(state.completedResult, null);
+      room.setElapsed(2750);
+    }
+    timers[0].callback();
+    await room.drain();
+    for (const record of room.records.slice(0, 4)) {
+      assert.deepEqual(record.map(item => item.event), ['cardGiven', 'penaltyCardDrawn', 'roundOver', 'gameOver']);
+      const result = record[2].payload;
+      // Seat 2 gives the five of diamonds. Seat 4 also draws the queen of hearts.
+      assert.deepEqual(result.scores.map(entry => entry.score), [30, 27, 21, 5]);
+      assert.deepEqual(result.players[1].hand.map(card => card.handSlotId), [2, 3, 4]);
+      assert.deepEqual(result.players[3].hand.slice(-2).map(card => card.cardId), [18, 38]);
+    }
+    assert.deepEqual(room.records[4], []);
+    assert.equal(state.matchAttemptedBy.size, 0);
+    assert.equal(state.pendingMatch, null);
+  });
+}
+
+for (const cause of ['disconnect', 'missing penalty', 'scoring failure']) {
+  test(`${cause} aborts without results and invalidates old callbacks`, async t => {
+    const room = await timedFinalRoom(t);
+    const { gameState: state, timers, clients } = room;
+    const logs = t.mock.method(console, 'error', () => {});
+    const aborted = nextEvent(clients[0], 'gameAborted');
+    if (cause === 'disconnect') {
+      await room.disconnect(clients[3]);
+    } else if (cause === 'missing penalty') {
+      state.deck.cards = [];
+      clients[2].emit('attemptMatch', matchTarget(room, 2), () => assert.fail('Unexpected acknowledgement'));
+    } else {
+      Object.defineProperty(state.players[2].hand[0].card, 'rank', {
+        get() { throw new Error('Injected scoring failure'); },
+      });
+      room.setElapsed(2750);
+      timers[0].callback();
+    }
+    assert.equal((await aborted).reason, cause === 'disconnect' ? 'PLAYER_DISCONNECTED' : 'SERVER_ERROR');
+    await room.drain();
+    assert.equal(logs.mock.callCount(), cause === 'disconnect' ? 0 : 1);
+    assert.equal(state.phase, 'lobby');
+    assert.equal(state.completedResult, null);
+    if (cause !== 'scoring failure') assert.equal(timers[0].cancelled, true);
+    assert.ok(room.records.flat().every(({ event }) => !['roundOver', 'gameOver'].includes(event)));
+    assert.deepEqual(room.records[4], []);
+    room.clear();
+    // Simulate a subsequent round with the same numeric deadline.
+    Object.assign(state, { phase: 'finalRound', finalMatchGraceDeadline: 7750 });
+    room.setElapsed(3000);
+    timers[0].callback();
+    await room.drain();
+    expectPublic(room, []);
+    assert.equal(state.phase, 'finalRound');
+  });
+}

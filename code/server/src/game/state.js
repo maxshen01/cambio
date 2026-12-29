@@ -21,6 +21,7 @@ export function createGameState(finalMatchGraceMs = DEFAULT_FINAL_MATCH_GRACE_MS
     finalMatchGraceMs,
     finalMatchGraceDeadline: null,
     winners: [],
+    completedResult: null,
   };
 }
 

@@ -9,9 +9,10 @@ import { logSocket } from '../log.js';
  * @param {import('../types.js').GameSocket} socket
  * @param {import('../../game/types.js').GameState} state
  * @param {import('../types.js').GameBoundary} run
+ * @param {() => void} finishIfReady
  * @param {() => number} [random]
  */
-export function registerMatching(io, socket, state, run, random = Math.random) {
+export function registerMatching(io, socket, state, run, finishIfReady, random = Math.random) {
   const command = createCommandBoundary(run, socket);
   socket.on('attemptMatch', (payload, ack) => command('attemptMatch', ack, () => {
     const action = attemptMatch(state, socket.id, payload, random);
@@ -38,6 +39,7 @@ export function registerMatching(io, socket, state, run, random = Math.random) {
       from: action.from, to: action.to, card: { ...action.to, faceUp: false },
     });
     publishPenalty(action.penalty);
+    finishIfReady();
     logSocket('info', socket.id, 'chooseCardToGive', 'accepted');
     return { ok: true };
   }));

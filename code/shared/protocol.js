@@ -1,4 +1,4 @@
-// Public setup, turn, power, matching, and abort protocol; drawn cards have no hand-slot position.
+// Public setup, gameplay, results and abort protocol; drawn cards have no hand-slot position.
 /**
  * @typedef {1 | 2 | 3 | 4} SeatId
  * @typedef {{ playerId: string, displayName: string, seatId: SeatId, connected: boolean, isReady: boolean }} PlayerSummary
@@ -23,6 +23,23 @@
  * @typedef {(HeldCardView & { availablePower: import('./powerDefinitions.js').Power | null, placedHandSlotId?: never }) |
  *   { playerId: string, source: 'discard', faceUp: true, cardId: number, availablePower: null, placedHandSlotId: HandSlotId }} CardDrawnNotice
  * @typedef {{ cards: CardView[] }} DealComplete
+ * @typedef {{ playerId: string, score: number, cardCount: number }} PlayerScore
+ * @typedef {Object} RoundOverView Final, public variant of GameStateView.
+ * @property {'roundOver'} phase
+ * @property {{ summary: PlayerSummary, hand: (HandSlotRef & { faceUp: true, cardId: number })[] }[]} players
+ * @property {DiscardView | null} discardTop
+ * @property {null} drawnCard
+ * @property {null} drawnFrom
+ * @property {null} turnPlayerId
+ * @property {null} turnStep
+ * @property {null} powerPrompt
+ * @property {null} matchStage
+ * @property {null} giftPrompt
+ * @property {false} matchingAllowed
+ * @property {false} finalMatchGraceActive
+ * @property {string} cambioCalledBy
+ * @property {PlayerScore[]} scores
+ * @property {string[]} winners
  * @typedef {{ peekTarget: HandSlotRef } | { peekTargets: HandSlotRef[] } | PlayerSwap} ChoosePowerTargetsRequest
  * @typedef {{ playerId: string, cardId: number, power: import('./powerDefinitions.js').Power }} PowerActivated
  * @typedef {{ targets: CardView[] }} PowerPeekResult
@@ -69,6 +86,8 @@
  * @property {(payload: TurnChanged) => void} turnChanged
  * @property {(payload: { playerId: string }) => void} cambioCalled
  * @property {(payload: { durationMs: number }) => void} finalMatchGraceStarted
+ * @property {(payload: RoundOverView) => void} roundOver
+ * @property {(payload: { winners: string[] }) => void} gameOver
  * @property {(payload: CardDrawnNotice) => void} cardDrawn
  * @property {(payload: DiscardPileUpdated) => void} discardPileUpdated
  * @property {(payload: CardSwapNotice) => void} cardSwapped

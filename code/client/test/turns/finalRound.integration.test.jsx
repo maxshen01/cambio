@@ -1,5 +1,5 @@
-// IT-10 and IT-11 through the concealed ending, including a late gift and recovery.
-import { act, fireEvent, waitFor } from '@testing-library/react';
+// IT-10 and IT-11 through results delivery, including a late gift.
+import { fireEvent, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { connectedGame } from '../helpers/connectedGame.jsx';
 
@@ -59,16 +59,12 @@ it('all four boards follow three final turns and stop before the caller', async 
         expect(query(index).queryByRole('timer')).toBeNull();
         expect(view.container.querySelector('button:enabled')).toBeNull();
         expect(query(index).getAllByAltText(/face down/)).toHaveLength(16);
-        expect(events[index]).toHaveLength(4);
+        expect(events[index].slice(4)).toEqual([
+          ['roundOver', gameState.completedResult], ['gameOver', { winners: gameState.winners }],
+        ]);
       }
     }, { timeout: 3000 });
-    act(() => sockets[3].disconnect());
-    await waitFor(() => {
-      for (const index of [0, 1, 2]) {
-        expect(button(index, 'Ready Up')).toBeEnabled();
-        expect(query(index).queryByText('Final matching complete')).toBeNull();
-      }
-    });
+    expect(gameState.phase).toBe('roundOver');
     expect(gameState.finalMatchGraceDeadline).toBeNull();
   } finally {
     await close();
@@ -124,7 +120,8 @@ it('settles a final gift after expiry and rejects a late attempt privately', asy
       }
     });
     expect(gameState.pendingMatch).toBeNull();
-    expect(gameState.winners).toEqual([]);
+    expect(gameState.phase).toBe('roundOver');
+    expect(gameState.winners.length).toBeGreaterThan(0);
   } finally {
     await close();
   }

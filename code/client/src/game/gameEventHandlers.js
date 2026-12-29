@@ -12,7 +12,7 @@ import { cancelAcknowledgement } from './sessionControl.js';
  */
 
 /** @param {Subscription} sub
- * @returns {import('../../../shared/protocol.js').ServerEvents & {
+ * @returns {Omit<import('../../../shared/protocol.js').ServerEvents, 'roundOver' | 'gameOver'> & {
  *   connect: () => void, connect_error: () => void, disconnect: () => void
  * }}
  */
