@@ -1,10 +1,16 @@
 // Derive the UI and command guards from the same snapshot of client state.
-import { getPowerDefinition } from './powerPolicy.js';
+import { getPowerDefinition, getPowerSelectionPolicy } from './powerPolicy.js';
 
 /** @typedef {import('./gameClientState.js').GameClientState} GameClientState */
 /** @typedef {ReturnType<typeof selectGameContext>} GameContext */
 /** @typedef {ReturnType<typeof selectGameClient>['view']} GameView */
 /** @typedef {ReturnType<typeof selectGameClient>['permissions']} GamePermissions */
+
+/** Gameplay continues through the final turns and grace, even when nobody holds a turn.
+ * @param {GameClientState} state */
+export function isPlayingStage(state) {
+  return state.stage === 'active' || state.stage === 'finalRound';
+}
 
 /** @param {GameClientState} state */
 export function selectGameClient(state) {
@@ -26,19 +32,21 @@ function selectGameContext(state) {
   const allReady = state.players.filter(player => player.isReady).length === 4;
   const isPending = state.joinPending || state.readyPending || state.pendingRequest !== null;
 
-  const isPlaying = isConnected && hasJoined && state.stage === 'active';
+  const isPlaying = isConnected && hasJoined && isPlayingStage(state);
   const isMyTurn = isPlaying && state.turnPlayerId === playerId;
   const hasMyDrawnCard = isMyTurn && state.drawnCard?.playerId === playerId;
-  const turnAvailable = isMyTurn && !isPending && !state.pendingMatch && !state.awaitingTurn;
+  const ownsUnresolvedTurn = isMyTurn && !isPending && !state.awaitingTurn;
+  const turnAvailable = ownsUnresolvedTurn && !state.pendingMatch;
 
   const localGift = state.pendingMatch?.matcherPlayerId === playerId ? state.pendingMatch : null;
   const isReplacing = hasMyDrawnCard && !state.resolvingPower;
-  const isMatching = isPlaying && Boolean(state.discardTop) && !state.resolvingPower
+  const matchWindowOpen = state.turnPlayerId !== null || state.finalMatchGrace?.expired === false;
+  const isMatching = isPlaying && matchWindowOpen && Boolean(state.discardTop) && !state.resolvingPower
     && state.drawnCard?.playerId !== playerId;
 
   return {
     localPlayer, isConnected, hasJoined, allReady, isPending,
-    isPlaying, hasMyDrawnCard, turnAvailable, localGift, isReplacing, isMatching,
+    isPlaying, hasMyDrawnCard, ownsUnresolvedTurn, turnAvailable, localGift, isReplacing, isMatching,
   };
 }
 
@@ -51,6 +59,7 @@ function selectGameView(state, context) {
     connectionLost: state.connection === 'lost',
     localPlayer: context.localPlayer,
     joined: context.hasJoined,
+    isPlaying: context.isPlaying,
     allReady: context.allReady,
     connectionStatus: selectConnectionStatus(state, context.hasJoined),
 
@@ -63,6 +72,7 @@ function selectGameView(state, context) {
     error: state.error,
     pendingRequest: state.pendingRequest,
     handMode: selectHandMode(context),
+    ...selectCambioView(state),
     ...selectPowerView(state, context),
     ...selectMatchView(state, context),
   };
@@ -91,15 +101,23 @@ function selectHandMode(context) {
   return 'none';
 }
 
+/** @param {GameClientState} state */
+function selectCambioView(state) {
+  const caller = state.players.find(player => player.playerId === state.cambioCalledBy);
+  return { callerName: caller?.displayName };
+}
+
 /** @param {GameClientState} state @param {GameContext} context */
 function selectPowerView(state, context) {
-  const showPrompt = context.hasMyDrawnCard && !context.localGift;
+  const powerPrompt = context.hasMyDrawnCard && !context.localGift ? state.powerPrompt : null;
+  const protectedPlayerId = state.stage === 'finalRound' ? state.cambioCalledBy : null;
   // Hide the peek while closing it, but retain the faces in state for a possible rejection.
   const hidePeek = state.pendingRequest?.action === 'finishPowerPeek'
     || state.powerPrompt?.stage === 'awaitingSwap';
 
   return {
-    powerPrompt: showPrompt ? state.powerPrompt : null,
+    powerPrompt,
+    powerSelectionPolicy: getPowerSelectionPolicy(powerPrompt, protectedPlayerId),
     powerPeekTargets: hidePeek ? [] : state.powerPeekTargets,
   };
 }
@@ -107,6 +125,9 @@ function selectPowerView(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function selectMatchView(state, { localGift }) {
   return {
+    finalMatchGrace: state.finalMatchGrace,
+    finalMatchSettling: Boolean(state.pendingMatch || state.awaitingMatchEffect || state.pendingRequest?.action === 'attemptMatch'),
+    matchAttempted: state.matchAttempted,
     giftPrompt: localGift?.stage === 'awaitingGift' ? { recipientPlayerId: localGift.recipientPlayerId } : null,
     awaitingGiftPenalty: localGift?.stage === 'awaitingPenalty',
     matchFlips: state.matchFlips,
@@ -123,6 +144,7 @@ function selectPermissions(state, context) {
     ...selectLobbyPermissions(state, context),
     ...selectMatchPermissions(state, context),
     ...selectTurnPermissions(state, context),
+    ...selectCambioPermissions(state, context),
     ...selectPowerPermissions(state, context),
   };
 }
@@ -139,7 +161,7 @@ function selectLobbyPermissions(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function canToggleReady(state, context) {
   if (!context.isConnected || !context.hasJoined || context.isPending) return false;
-  if (state.stage === 'active') return false;
+  if (isPlayingStage(state)) return false;
   if (!context.localPlayer?.isReady) return true;
   // Only a lobby player can undo readiness before the last confirmation.
   return state.stage === 'lobby' && !context.allReady;
@@ -164,6 +186,14 @@ function selectTurnPermissions(state, context) {
     canReplace,
     canDiscardDrawn: canReplace && state.drawnCard?.source === 'deck' && !state.powerPrompt,
   };
+}
+
+/** Only the turn holder choosing their own gift may declare during settlement.
+ * @param {GameClientState} state @param {GameContext} context */
+function selectCambioPermissions(state, context) {
+  const canCallCambio = state.stage === 'active' && context.ownsUnresolvedTurn && state.cambioCalledBy === null
+    && (!state.pendingMatch || context.localGift?.stage === 'awaitingGift');
+  return { canCallCambio };
 }
 
 /** @param {GameClientState} state @param {GameContext} context */

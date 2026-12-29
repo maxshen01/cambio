@@ -30,10 +30,20 @@ export function finishTurn(state, player, discarded, random) {
   advanceTurn(state, player);
 }
 
-/** Pass play without changing the pile or match allowances.
+/** Pass play clockwise, stopping before the caller would take a second turn.
+ * Starting grace preserves the current pile and match allowances.
  * @param {GameState} state @param {import('../types.js').Player} player
+ * @param {() => number} [now]
  */
-export function advanceTurn(state, player) {
-  state.turn = nextPlayerInSeatOrder(state.players, player.id).id;
+export function advanceTurn(state, player, now = Date.now) {
+  const next = nextPlayerInSeatOrder(state.players, player.id);
+  if (player.id === state.cambioCalledBy) state.phase = 'finalRound';
+  if (next.id === state.cambioCalledBy) {
+    state.turn = null;
+    state.turnStep = null;
+    state.finalMatchGraceDeadline = now() + state.finalMatchGraceMs;
+    return;
+  }
+  state.turn = next.id;
   state.turnStep = 'awaitingDraw';
 }

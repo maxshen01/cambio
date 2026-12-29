@@ -29,7 +29,7 @@ This is the target wire contract for the complete game. [Game Rules](Game%20Rule
     RESOLUTION_NOT_AVAILABLE, ROOM_FULL, SWAP_NOT_ALLOWED
     ```
 
-    Per-event tables below define when each code applies. The shared `MATCH_RESOLVING` error applies to every turn action while an opponent gift is pending, even when omitted from an individual table. `SERVER_ERROR` is a `gameAborted` reason, not a client-action `error` code.
+    Per-event tables below define when each code applies. The shared `MATCH_RESOLVING` error applies to turn actions while a gift is pending, even when omitted from an individual table. The sole exception is `callCambio` by the turn holder who owes that gift. `SERVER_ERROR` is a `gameAborted` reason, not a client-action `error` code.
 
 ## Shared Object Shapes
 
@@ -191,8 +191,8 @@ This is a **baseline snapshot** for future resynchronization, including setup; `
 - Before dealing, hands are empty and `summary.isReady` represents lobby readiness. During memorization, only the recipient's own bottom two faces are visible, and only while their `summary.isReady` is false.
 - During play, hand views are facedown even during a local match flip or power peek. Snapshots replace temporary reveals with this baseline, without replaying peeked faces.
 - `turnStep` reports the underlying turn stage. `powerPrompt` is private to the drawer. The client displays `awaitingChoice` for an unactivated offer while server `pendingPower` remains null. During resolution the prompt follows the server stage. Its stage restores use/skip, target selection/skip, peek completion, or swap/skip without replaying temporary faces. Other recipients receive null.
-- `matchingAllowed` is recipient-specific: it requires a discard top, a live matching phase/deadline, and an unused attempt for that recipient since the most recent discard. It is false while the recipient holds a drawn card, throughout `"resolvingPower"`, after the final deadline, or when that recipient is in the server-only `matchAttemptedBy` collection. It may be true during `"awaitingGift"` only for recipients with an unused attempt; the winning matcher has already consumed theirs. Snapshots restore this eligibility without resetting allowances. `matchStage` is non-null only while a gift blocks turn actions; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
-- `finalMatchGraceActive` is true only before the server's one-second grace deadline. During grace, `turnPlayerId` and `turnStep` are null and phase remains `"finalRound"`; the deadline may expire while a gift settles. The caller's ID may be present while phase is still `"active"` during the unfinished calling turn.
+- `matchingAllowed` is recipient-specific: it requires a discard top, a live matching phase/deadline, and an unused attempt for that recipient since the most recent discard. It is false while the recipient holds a drawn card, throughout `"resolvingPower"`, after the final deadline, or when that recipient is in the server-only `matchAttemptedBy` collection. It may be true during `"awaitingGift"` only for recipients with an unused attempt; the winning matcher has already consumed theirs. Snapshots restore this eligibility without resetting allowances. `matchStage` is non-null only while a gift is pending; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
+- `finalMatchGraceActive` is true only before the server's configured grace deadline. During grace, `turnPlayerId` and `turnStep` are null and phase remains `"finalRound"`; the deadline may expire while a gift settles. The caller's ID may be present while phase is still `"active"` during the unfinished calling turn.
 - The pending `drawnCard` remains present through power resolution. Its face is visible to the drawer, to everyone for a discard draw, and to everyone after valid power activation reveals a held deck card, before target selection. A black queen/king remains publicly face up through peek completion and the later swap/skip choice. `drawnCard` and `drawnFrom` become null on swap, completed discard, or reset; `drawnFrom` otherwise publicly identifies the pending draw source.
 - At `roundOver`, all hands are face up and scores/winners are populated; earlier, scores are null and winners empty.
 - Never include the deck stack or count, discard count or buried cards, hidden card identifiers, or server-only discard-top match status. The [UI Rules](designs/UI%20Rules.md#board-and-cards) define the facedown deck graphic and shared display placement.
@@ -621,7 +621,7 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Client to Server) |
 | Trigger | The winner of a correct opponent match has seen the immediate `matchResult` with `giftRequired: true` and chooses one of their current hand cards. |
-| Payload | `{ target: HandSlotRef }`; no match ID is needed because turn actions are paused and at most one winning gift can be pending. |
+| Payload | `{ target: HandSlotRef }`; no match ID is needed because at most one winning gift can be pending. |
 | Preconditions | `pendingMatch` is `"awaitingGift"`; the sender is its winning matcher; `target` is an existing slot in that matcher's own current hand. Other players with an unused allowance may attempt one match while this choice waits, until any final grace deadline. The winning matcher cannot attempt again but must complete the gift. Gift and penalty events do not reset allowances. |
 | Server effects | Revalidate the chosen card, recipient capacity for both additions, and deck penalty availability (including refill) against current state; intervening wrong flips may have added cards. Reject an invalid slot without changes. Capacity/deck failure aborts through overflow or `SERVER_ERROR` without a partial transfer. Otherwise apply the [gift and automatic penalty](Game%20Rules.md#matching-gifts-and-penalties), gift first into the lowest vacant slot, then the facedown penalty into the next vacancy, and clear `pendingMatch`. |
 | Resulting events | Send `cardGiven`, then `penaltyCardDrawn`; resume the interrupted turn, start final grace after the last final turn, or complete scoring if the grace deadline has passed. On an abort, send the established `playerDisconnected`/`gameAborted` or `gameAborted` `SERVER_ERROR` flow instead of a partial gift or penalty event. |
@@ -678,11 +678,11 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Direction | (Client to Server) |
 | Trigger | The current player declares Cambio at any unresolved step of their turn. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, holds the turn, `phase === "active"`, `turnStep` is non-null, `cambioCalledBy` is null, and no opponent gift is pending. A pending draw or power does not prevent the call. |
-| Server effects | Set `cambioCalledBy` to the sender and their `calledCambio` to true. Keep `phase`, `turn`, `turnStep`, drawn card, pending power, and discard state unchanged. The caller must finish this turn and will not receive another. A rejected request changes no state. |
-| Resulting events | Send `cambioCalled` (Server to All) immediately. Continue the caller's current draw or power flow; after that turn and any pending gift settle, set `phase` to `"finalRound"` and send `turnChanged` for the next clockwise player. |
+| Preconditions | The sender is seated, holds the turn, `phase === "active"`, `turnStep` is non-null, `cambioCalledBy` is null, and `pendingMatch` is null or its `matcherPlayerId` is the sender. A pending draw or power does not prevent the call. |
+| Server effects | Set `cambioCalledBy` to the sender and their `calledCambio` to true. Keep `phase`, `turn`, `turnStep`, drawn card, pending power, pending gift, match attempts and discard state unchanged. The caller must finish this turn and will not receive another. A rejected request changes no state. |
+| Resulting events | Send `cambioCalled` (Server to All) immediately. If the caller owes a gift, complete it and the automatic penalty before resuming turn actions. After the caller finishes their turn, set `phase` to `"finalRound"` and send `turnChanged` for the next clockwise player. |
 | Ack | Required `CommandAck`. |
-| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CAMBIO_NOT_AVAILABLE` outside an unresolved `"active"` turn, `CAMBIO_ALREADY_CALLED` if any caller is recorded, or the shared `MATCH_RESOLVING`. |
+| Errors | `NOT_IN_ROOM`, `NOT_YOUR_TURN`, `CAMBIO_NOT_AVAILABLE` outside an unresolved `"active"` turn, `CAMBIO_ALREADY_CALLED` if any caller is recorded, or `MATCH_RESOLVING` if another player owes a gift. |
 
 ### `cambioCalled`
 
@@ -703,9 +703,9 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | The third non-caller completes their final turn, including any pending power or gift. |
-| Payload | `{ durationMs: 1000 }`. |
+| Payload | `{ durationMs: number }` in positive whole milliseconds (default 1000). |
 | Preconditions | `phase === "finalRound"`, all three non-callers have finished one final turn, and no turn action or gift is pending. |
-| Server effects | The turn-completion logic has set `turn` and `turnStep` to null and `finalMatchGraceDeadline` to one second after server start of this grace. `phase` remains `"finalRound"`. |
+| Server effects | The turn-completion logic has set `turn` and `turnStep` to null and `finalMatchGraceDeadline` to the server start time plus `durationMs`. `phase` remains `"finalRound"`. |
 | Resulting events | Clients disable turn controls and show the final matching chance. The countdown is advisory: the server accepts `attemptMatch` only from a player with an unused allowance and when received before its deadline, and resolves each accepted attempt immediately. Starting grace does not reset allowances. At the deadline, stop accepting new attempts; after any outstanding gift and automatic penalty settle, send `roundOver` then `gameOver`. No `turnChanged` is sent for the caller. |
 | Ack | None. |
 | Errors | None. |

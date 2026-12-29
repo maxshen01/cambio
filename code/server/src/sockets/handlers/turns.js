@@ -1,5 +1,5 @@
 // Adapts turns, peeks, and blind swaps to authorized views and ordered notifications.
-import { drawCard, discardDrawnCard, swapDrawnCard } from "../../game/turns/actions.js";
+import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from "../../game/turns/actions.js";
 import {
     usePower,
     choosePowerTargets,
@@ -22,6 +22,15 @@ import { logSocket } from "../log.js";
  */
 export function registerTurns(io, socket, state, run, random = Math.random) {
     const command = createCommandBoundary(run, socket);
+    socket.on("callCambio", (payload, ack) =>
+        command("callCambio", ack, () => {
+            requireEmptyPayload(payload);
+            callCambio(state, socket.id);
+            io.to(PLAYER_ROOM).emit("cambioCalled", { playerId: socket.id });
+            logSocket("info", socket.id, "callCambio", "accepted");
+            return { ok: true };
+        }),
+    );
     socket.on("drawCard", (payload, ack) =>
         command("drawCard", ack, () => {
             const result = drawCard(state, socket.id, payload, random);
@@ -65,9 +74,11 @@ export function registerTurns(io, socket, state, run, random = Math.random) {
     /** Publish resolution immediately; animations never gate server progression. */
     function publishResolution() {
         publishDiscardPile();
-        io.to(PLAYER_ROOM).emit("turnChanged", {
-            playerId: /** @type {string} */ (state.turn),
-        });
+        if (state.turn === null) {
+            io.to(PLAYER_ROOM).emit("finalMatchGraceStarted", { durationMs: state.finalMatchGraceMs });
+        } else {
+            io.to(PLAYER_ROOM).emit("turnChanged", { playerId: state.turn });
+        }
     }
     socket.on("discardDrawnCard", (payload, ack) =>
         command("discardDrawnCard", ack, () => {

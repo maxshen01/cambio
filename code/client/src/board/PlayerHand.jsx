@@ -5,10 +5,10 @@ import { HandSlot } from './HandSlot.jsx';
 const handSlots = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** @param {{ player: import('../../../shared/protocol.js').PlayerSummary,
- * position: string, turnPlayerId: string | null, flipped: boolean, descriptionId: string,
+ * position: string, turnPlayerId: string | null, showReadiness: boolean, flipped: boolean, descriptionId: string,
  * slotFor: (target: import('../../../shared/protocol.js').HandSlotRef) => import('./HandSlot.jsx').SlotView }} props
  */
-export function PlayerHand({ player, position, turnPlayerId, flipped, slotFor, descriptionId }) {
+export function PlayerHand({ player, position, turnPlayerId, showReadiness, flipped, slotFor, descriptionId }) {
   const isCurrentTurn = player.playerId === turnPlayerId;
   return (
     <li className={`setup-player setup-player--${position}${isCurrentTurn ? ' setup-player--current' : ''}${flipped ? ' setup-player--flipped' : ''}`}
@@ -16,7 +16,7 @@ export function PlayerHand({ player, position, turnPlayerId, flipped, slotFor, d
       <div className="setup-player__details">
         <span className="seat__circle" aria-hidden="true" />
         <span className="seat__name">{player.displayName}</span>
-        {!turnPlayerId && <span className={`seat__readiness seat__readiness--${player.isReady ? 'ready' : 'waiting'}`}>
+        {showReadiness && <span className={`seat__readiness seat__readiness--${player.isReady ? 'ready' : 'waiting'}`}>
           <span className="visually-hidden">{player.isReady ? 'Ready' : 'Not ready'}</span>
         </span>}
         {isCurrentTurn && <span className="visually-hidden">Current turn</span>}

@@ -1,8 +1,8 @@
 // Mandatory settlement integrates decisions/additions while keeping turn state suspended.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attemptMatch, chooseCardToGive } from '../../src/game/matchSettlement.js';
-import { drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
+import { attemptMatch, chooseCardToGive, isFinalMatchingComplete } from '../../src/game/matchSettlement.js';
+import { callCambio, drawCard, discardDrawnCard, swapDrawnCard } from '../../src/game/turns/actions.js';
 import { usePower, skipPower, choosePowerTargets, choosePowerSwap, finishPowerPeek } from '../../src/game/turns/powers.js';
 import { activeGame, allCards, rejectsUnchanged } from '../helpers/activeGame.js';
 
@@ -26,6 +26,54 @@ function fixture() {
   return state;
 }
 
+function graceFixture() {
+  const state = fixture();
+  state.players[1].calledCambio = true;
+  return Object.assign(state, {
+    phase: 'finalRound', cambioCalledBy: 'p2', turn: null, turnStep: null, finalMatchGraceDeadline: 6000,
+  });
+}
+
+for (const elapsed of [0, 999, 1000, 1001]) {
+  test(`final self-match at ${elapsed} ms uses a strict deadline`, () => {
+    const state = graceFixture();
+    const now = () => 5000 + elapsed;
+    const match = () => attemptMatch(state, 'p3', target('p3'), Math.random, now);
+    if (elapsed < 1000) assert.equal(match().result.outcome, 'won');
+    else rejectsUnchanged(state, match, 'MATCH_NOT_AVAILABLE');
+    assert.equal(isFinalMatchingComplete(state, now), elapsed >= 1000);
+    assert.equal(state.finalMatchGraceDeadline, 6000);
+  });
+}
+
+test('a missing discard blocks grace and a missing deadline cannot finish a round', () => {
+  const state = graceFixture();
+  state.discardPile = { cards: [], topMatchStatus: null };
+  rejectsUnchanged(state, () => attemptMatch(state, 'p3', target('p3'), Math.random, () => 5000), 'MATCH_NOT_AVAILABLE');
+  state.finalMatchGraceDeadline = null;
+  assert.equal(isFinalMatchingComplete(state), false);
+  assert.equal(isFinalMatchingComplete(fixture()), false);
+});
+
+test('expiry waits for both the accepted gift and its automatic penalty', () => {
+  const state = graceFixture();
+  const expired = () => 6000;
+  const gift = state.players[1].hand[0].card;
+  const penalty = state.deck.cards.at(-1);
+  attemptMatch(state, 'p2', target('p3'), Math.random, () => 5999);
+  assert.equal(isFinalMatchingComplete(state, expired), false);
+  rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p1')), 'INVALID_GIFT_TARGET');
+  assert.equal(isFinalMatchingComplete(state, expired), false);
+  assert.equal(chooseCardToGive(state, 'p2', target('p2')).kind, 'settled');
+  const hand = state.players[2].hand;
+  assert.equal(hand.find(slot => slot.handSlotId === 1).card, gift);
+  assert.equal(hand.find(slot => slot.handSlotId === 5).card, penalty);
+  assert.equal(isFinalMatchingComplete(state, expired), true);
+  assert.equal(state.phase, 'finalRound');
+  assert.equal(state.turn, null);
+  assert.deepEqual(state.winners, []);
+});
+
 function resizeHand(state, player, count) {
   state.deck.cards.unshift(...player.hand.map(slot => slot.card));
   player.hand = Array.from({ length: count }, (_, i) => ({ handSlotId: i + 1, card: state.deck.cards.pop() }));
@@ -41,6 +89,46 @@ function startGift(state = fixture()) {
   assert.deepEqual(state.pendingMatch, { matcherPlayerId: 'p2', recipientPlayerId: 'p3', stage: 'awaitingGift' });
   return { state, result, removed };
 }
+
+test('the caller can still match an opponent and give them a card during final turns', () => {
+  const state = fixture();
+  state.phase = 'finalRound';
+  state.cambioCalledBy = 'p2';
+  state.players[1].calledCambio = true;
+  startGift(state);
+  const gift = chooseCardToGive(state, 'p2', target('p2'));
+  assert.equal(gift.kind, 'settled');
+  assert.equal(gift.penalty.target.playerId, 'p3');
+  assert.equal(state.turn, 'p1');
+});
+
+test('the turn holder can call while giving a card, but must settle before drawing', () => {
+  const state = fixture();
+  state.turn = 'p2';
+  startGift(state);
+  const expected = structuredClone(state);
+  expected.cambioCalledBy = 'p2';
+  expected.players[1].calledCambio = true;
+  callCambio(state, 'p2');
+  assert.deepEqual(state, expected);
+  rejectsUnchanged(state, () => drawCard(state, 'p2', { source: 'deck' }), 'MATCH_RESOLVING');
+  const result = chooseCardToGive(state, 'p2', target('p2'));
+  assert.equal(result.kind, 'settled');
+  assert.equal(result.penalty.target.playerId, 'p3');
+  assert.equal(state.pendingMatch, null);
+  drawCard(state, 'p2', { source: 'deck' });
+  assert.equal(state.cambioCalledBy, 'p2');
+  assert.equal(state.players[1].calledCambio, true);
+});
+
+test('an off-turn giver cannot call and the turn holder must wait for their gift', () => {
+  const { state } = startGift();
+  rejectsUnchanged(state, () => callCambio(state, 'p2'), 'NOT_YOUR_TURN');
+  rejectsUnchanged(state, () => callCambio(state, 'p1'), 'MATCH_RESOLVING');
+  chooseCardToGive(state, 'p2', target('p2'));
+  callCambio(state, 'p1');
+  assert.equal(state.cambioCalledBy, 'p1');
+});
 
 test('opponent win requires a gift, then adds gift before penalty into current vacancies without advancing', () => {
   const state = fixture();
@@ -138,7 +226,7 @@ test('invalid gift choices reject immutably and leave mandatory settlement avail
   state.players[1].connected = false;
   rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p2')), 'NOT_IN_ROOM');
   state.players[1].connected = true;
-  for (const phase of ['lobby', 'memorization', 'roundOver', 'finalRound']) {
+  for (const phase of ['lobby', 'memorization', 'roundOver']) {
     state.phase = phase;
     rejectsUnchanged(state, () => chooseCardToGive(state, 'p2', target('p2')), 'GIFT_NOT_AVAILABLE');
   }

@@ -5,7 +5,7 @@ import { powerDefinitions } from '../../../shared/powerDefinitions.js';
  * @typedef {import('../../../shared/powerDefinitions.js').Power} Power
  * @typedef {import('../../../shared/protocol.js').HandSlotRef} HandSlotRef
  * @typedef {import('./gameClientState.js').PowerPrompt} PowerPrompt
- * @typedef {import('../../../shared/powerDefinitions.js').SelectionPolicy} SelectionPolicy
+ * @typedef {import('../../../shared/powerDefinitions.js').SelectionPolicy & { protectedPlayerId?: string }} SelectionPolicy
  * @typedef {import('../../../shared/powerDefinitions.js').PowerDefinition} PowerDefinition
  */
 
@@ -17,14 +17,17 @@ export function getPowerDefinition(power) {
   return power && Object.hasOwn(powerDefinitions, power) ? powerDefinitions[/** @type {Power} */ (power)] : null;
 }
 
-/** Derive the later swap policy without changing the original peek definition.
+/** Apply final-round protection only to swaps, keeping the shared definitions immutable.
  * @param {PowerPrompt | null | undefined} prompt
+ * @param {string | null} [protectedPlayerId]
  * @returns {SelectionPolicy | null}
  */
-export function getPowerSelectionPolicy(prompt) {
+export function getPowerSelectionPolicy(prompt, protectedPlayerId = null) {
   const definition = getPowerDefinition(prompt?.power);
   if (!definition) return null;
-  return prompt?.stage === 'awaitingSwap' ? definition.postPeekSwap : definition.initial;
+  const policy = prompt?.stage === 'awaitingSwap' ? definition.postPeekSwap : definition.initial;
+  if (policy?.kind !== 'swap' || protectedPlayerId === null) return policy;
+  return Object.freeze({ ...policy, protectedPlayerId });
 }
 
 /** Slot numbers are unique only within one player's hand.
@@ -38,6 +41,7 @@ export function sameSlot(first, second) {
  * @param {SelectionPolicy} policy @param {string} playerId @param {string} ownerId
  */
 export function allowsPowerTargetOwner(policy, playerId, ownerId) {
+  if (policy.protectedPlayerId === playerId) return false;
   if (policy.ownership === 'self') return playerId === ownerId;
   if (policy.ownership === 'opponent') return playerId !== ownerId;
   return true;

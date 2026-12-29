@@ -32,6 +32,20 @@ export async function matchRoom(t) {
   return { ...room, observer, recipients, records, clear };
 }
 
+// Hold the server clock still while real socket commands cross the deadline.
+export async function graceRoom(t) {
+  const room = await matchRoom(t);
+  const state = room.gameState;
+  let elapsed = 0;
+  t.mock.method(Date, 'now', () => 5000 + elapsed);
+  state.players[1].calledCambio = true;
+  Object.assign(state, {
+    phase: 'finalRound', cambioCalledBy: state.players[1].id,
+    turn: null, turnStep: null, finalMatchGraceDeadline: 6000,
+  });
+  return { ...room, setElapsed(ms) { elapsed = ms; } };
+}
+
 export function matchTarget(room, playerIndex, handSlotId = 1) {
   return { target: { playerId: room.clients[playerIndex].id, handSlotId } };
 }

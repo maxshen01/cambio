@@ -2,6 +2,7 @@
 /**
  * @typedef {import('../game/gameClientState.js').GameClientState} State
  * @typedef {{ playerId: string, prompt: State['powerPrompt'], gift: NonNullable<State['pendingMatch']>['stage'] | null,
+ *   grace: State['finalMatchGrace'], settling: boolean, attempted: boolean, hasDiscard: boolean,
  *   recipientName: string, feedback: State['matchFeedback'], warning: State['handLimitWarning'], error: State['error'] }} Context
  * @typedef {{ id: string, when: (context: Context) => boolean, message: string | ((context: Context) => string) }} Rule
  * @typedef {Rule & { title: string }} Instruction
@@ -17,12 +18,34 @@ const offered = power => (/** @type {Context} */ { prompt }) =>
 const selecting = power => (/** @type {Context} */ { prompt }) =>
   prompt?.stage === 'awaitingTargets' && prompt.power === power;
 
+/** @param {Context} context */
+function finalMatchMessage({ grace, attempted, hasDiscard }) {
+  const seconds = (grace?.durationMs ?? 0) / 1000;
+  const duration = `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+  if (!hasDiscard) return `${duration}. There’s no discard to match.`;
+  if (attempted) return `${duration}. You’ve used your match attempt.`;
+  return `${duration} to match the top discard.`;
+}
+
 /** @type {Instruction[]} */
 export const instructions = [
   // A mandatory gift takes precedence over the current power.
   {
     id: 'giveCard', when: ({ gift }) => gift === 'awaitingGift',
     title: 'Give a card', message: ({ recipientName }) => `Choose one of your cards to give to ${recipientName}.`,
+  },
+
+  {
+    id: 'finalMatch', when: ({ grace }) => grace?.expired === false,
+    title: 'Last chance to match', message: finalMatchMessage,
+  },
+  {
+    id: 'settling', when: ({ grace, settling }) => Boolean(grace?.expired && settling),
+    title: 'Time’s up', message: 'Waiting for the last match to resolve.',
+  },
+  {
+    id: 'finalMatchComplete', when: ({ grace }) => Boolean(grace?.expired),
+    title: 'Final matching complete', message: '',
   },
 
   // Target selection, including the optional swap after a queen or king peek.

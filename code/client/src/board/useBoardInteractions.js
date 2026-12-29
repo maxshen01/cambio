@@ -18,7 +18,7 @@ export function useBoardInteractions({ identity, view, permissions, actions }) {
   const { cards, turnPlayerId, drawnCard, powerPrompt: prompt, pendingRequest: request, handMode } = view;
   const ownerId = identity.playerId;
   const canChooseTargets = permissions.canChoosePowerTargets || permissions.canChoosePowerSwap;
-  const selection = usePowerSelection({ prompt, turnPlayerId,
+  const selection = usePowerSelection({ prompt, policy: view.powerSelectionPolicy, turnPlayerId,
     drawnPlayerId: drawnCard?.playerId, canChooseTargets,
     pendingAction: request?.action, onChooseTargets: actions.choosePowerTargets });
   const focusAction = permissions.canGive ? 'give' : permissions.canFinishPowerPeek ? 'finishPeek'
@@ -46,7 +46,7 @@ export function useBoardInteractions({ identity, view, permissions, actions }) {
       : Boolean(request && (request.action === 'attemptMatch' || request.action === 'chooseCardToGive')
         && sameSlot(request.target, target));
     const idle = { kind: /** @type {const} */ ('none'), enabled: false, selected, peeked: Boolean(peek) };
-    if (!occupied || !turnPlayerId) return idle;
+    if (!occupied) return idle;
 
     /** @param {HandAction} kind @param {string} label @param {boolean} enabled @param {() => void} run */
     function action(kind, label, enabled, run) {

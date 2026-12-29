@@ -1,6 +1,6 @@
 // Contains synchronous faults with phase-aware recovery, without stopping the listener.
 import { DomainError } from '../game/domainError.js';
-import { createGameState } from '../game/state.js';
+import { resetSetup } from '../game/state.js';
 import { logSocket, logUnexpectedSocketError } from './log.js';
 import { isLiveGame } from '../game/recovery.js';
 import { abortGame } from './abort.js';
@@ -38,8 +38,8 @@ export function createGameBoundary(io, gameState) {
         abortGame(io, gameState, { reason: 'SERVER_ERROR' });
         logSocket('warn', socket.id, event, 'gameAborted');
       } else {
-        // Replace every authoritative field while retaining the injected object's identity.
-        Object.assign(gameState, createGameState());
+        // Empty the room while retaining its identity and configured duration.
+        resetSetup(gameState, []);
         io.disconnectSockets(true);
         logSocket('warn', socket.id, event, 'roomReset');
       }

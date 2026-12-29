@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { io as connectClient } from 'socket.io-client';
 import { expect } from 'vitest';
 import { createServer } from '../../../server/src/server.js';
+import { createGameState } from '../../../server/src/game/state.js';
 import { CARD_BACK_IMAGE, CARD_IMAGES } from '../../../shared/cardCatalog.js';
 import { App } from '../../src/App.jsx';
 
@@ -22,9 +23,10 @@ function orderedDeck(hands, draws) {
 
 export async function connectedGame({
   hands = [[27, 28, 29, 30], [31, 32, 33, 34], [35, 36, 37, 38], [39, 40, 41, 42]],
-  draws = [], starter = 0,
+  draws = [], starter = 0, finalMatchGraceMs,
 } = {}) {
   const { httpServer, io, gameState } = createServer({
+    gameState: createGameState(finalMatchGraceMs),
     random: () => starter / 4, prepareDeck: orderedDeck(hands, draws),
   });
   await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));

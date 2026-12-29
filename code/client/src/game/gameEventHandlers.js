@@ -8,6 +8,7 @@ import { cancelAcknowledgement } from './sessionControl.js';
  * @property {number} generation
  * @property {Map<number, ReturnType<typeof setTimeout>>} matchTimers
  * @property {ReturnType<typeof setTimeout>} [feedbackTimer]
+ * @property {ReturnType<typeof setTimeout>} [graceTimer]
  */
 
 /** @param {Subscription} sub
@@ -29,6 +30,8 @@ export function createGameEventHandlers(sub) {
     dealComplete: deal => onDeal(sub, deal),
 
     turnChanged: notice => onTurn(sub, notice),
+    cambioCalled: notice => onCambioCalled(sub, notice),
+    finalMatchGraceStarted: ({ durationMs }) => onFinalMatchGraceStarted(sub, durationMs),
     cardDrawn: card => onDrawn(sub, card),
     discardPileUpdated: notice => onPile(sub, notice),
     cardSwapped: notice => onSwapped(sub, notice),
@@ -75,9 +78,10 @@ function onConnectError(sub) {
 /** @param {Subscription} sub */
 function onDisconnect(sub) {
   const { guard } = sub;
+  // A command timeout marks the session lost before disconnecting.
+  if (guard.generation === sub.generation) clearMatchTimers(sub);
   if (!isCurrent(sub)) return;
   guard.lost = true;
-  clearMatchTimers(sub);
   ++guard.generation;
   guard.connecting = false;
   cancelAcknowledgement(guard);
@@ -145,6 +149,30 @@ function onTurn(sub, { playerId }) {
   if (!isCurrent(sub)) return;
   sub.dispatch({ type: 'turnChanged', playerId });
   logClientEvent('turnChanged', 'received');
+}
+
+/** @param {Subscription} sub
+ * @param {{ playerId: string }} notice */
+function onCambioCalled(sub, { playerId }) {
+  if (!isCurrent(sub)) return;
+  sub.dispatch({ type: 'cambioCalled', playerId });
+  logClientEvent('cambioCalled', 'received');
+}
+
+/** A duplicate notice must never restart the local window.
+ * @param {Subscription} sub @param {number} durationMs
+ */
+function onFinalMatchGraceStarted(sub, durationMs) {
+  if (!isCurrent(sub) || sub.guard.state.finalMatchGrace) return;
+  sub.dispatch({ type: 'finalMatchGraceStarted', durationMs });
+  const grace = sub.guard.state.finalMatchGrace;
+  if (!grace) return;
+  sub.graceTimer = setTimeout(() => {
+    if (isCurrent(sub) && sub.guard.state.finalMatchGrace === grace) {
+      sub.dispatch({ type: 'finalMatchGraceExpired' });
+    }
+  }, durationMs);
+  logClientEvent('finalMatchGraceStarted', 'received', { durationMs });
 }
 
 /** @param {Subscription} sub
@@ -250,6 +278,7 @@ function onHandLimitWarning(sub, notice) {
 
 /** @param {Subscription} sub */
 export function clearMatchTimers(sub) {
+  clearTimeout(sub.graceTimer);
   clearTimeout(sub.feedbackTimer);
   for (const timer of sub.matchTimers.values()) clearTimeout(timer);
   sub.matchTimers.clear();

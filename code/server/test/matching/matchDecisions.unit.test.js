@@ -154,7 +154,7 @@ test('membership, phase, pile, allowance, and malformed/empty targets reject wit
   state.players[0].connected = false;
   rejectsUnchanged(state, () => resolveMatchAttempt(state, 'p1', target()), 'NOT_IN_ROOM');
   state.players[0].connected = true;
-  for (const phase of ['lobby', 'memorization', 'finalRound', 'roundOver', 'gameAborted']) {
+  for (const phase of ['lobby', 'memorization', 'roundOver', 'gameAborted']) {
     state.phase = phase;
     rejectsUnchanged(state, () => resolveMatchAttempt(state, 'p1', target()), 'MATCH_NOT_AVAILABLE');
   }

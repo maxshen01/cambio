@@ -34,9 +34,21 @@ Only the user sees peeked faces. Other players see outlined backs. Clicking a re
 
 Each player gets one accepted attempt per new turn discard, even when successive discards look identical. Anyone without a held draw may attempt a match unless a power is resolving. An exposed older discard consumes an attempt without a penalty or win. Otherwise, the first printed-rank match moves the flipped card onto the pile. Later correct flips have no effect. Wrong guesses give the matcher a facedown penalty. [Match results](code/server/src/game/matching.js) preserve the turn and any held draw.
 
-Matching an opponent's card requires giving them one of your hand cards followed by a penalty. With an empty hand, only the penalty applies. [Gift settlement](code/server/src/game/matchSettlement.js) pauses turn actions while other players may still match. Gift and penalty faces stay hidden. Additions fill the lowest vacancy first. The eighth card triggers a private warning. Overflow disconnects the affected player, and an unavailable mandatory penalty aborts the game.
+Matching an opponent's card requires giving them one of your hand cards followed by a penalty. With an empty hand, only the penalty applies. [Gift settlement](code/server/src/game/matchSettlement.js) pauses drawing and card resolution while other players may still match. Gift and penalty faces stay hidden. Additions fill the lowest vacancy first. The eighth card triggers a private warning. Overflow disconnects the affected player, and an unavailable mandatory penalty aborts the game.
 
 The board briefly shows the flip and identifies the matcher. [Advice](code/client/src/advice/adviceDefinitions.js) prioritizes mandatory gifts over power instructions and errors over warnings and local match feedback. The board supports keyboard selection, reduced motion and artwork retries.
+
+## Calling Cambio, final turns and matching
+
+The current player can **Call Cambio** once per round before drawing, while holding a card, during a power or while choosing their own mandatory gift. Another player's pending gift blocks the call. All four boards announce the caller by name. Calling preserves the turn, private peeks, selected targets and match allowances. The giver still has to give a card and the recipient gets the automatic penalty before drawing resumes.
+
+The caller can finish a pending swap involving their own cards. Each other player then takes [one final turn clockwise](code/server/src/game/turns/lifecycle.js). During these turns, Jack swaps and black queen or king swaps cannot target the caller’s hand. Other players can still peek at and match the caller’s cards. The caller can still match and give cards.
+
+When play would return to the caller, the server clears the turn, sets the [configured deadline](code/Development.md#final-matching-window) (one second by default) and sends `finalMatchGraceStarted` instead of another turn notice. All boards remove the turn indicator and keep hands concealed.
+
+All four boards show the duration and a shrinking bar in the [advice panel](code/client/src/advice/AdvicePanel.jsx). Players with an unused attempt and a discard can match, including while someone else owes a gift. Starting grace preserves existing attempts. The [client timer](code/client/src/game/gameEventHandlers.js) stops new attempts locally. The server accepts [matches](code/server/src/game/matching.js) strictly before its own deadline, so a last-moment click can arrive too late.
+
+Boards still process delayed results and allow required gifts after expiry. Once time runs out and outstanding matches, gifts and automatic penalties [settle](code/server/src/game/matchSettlement.js), the panel shows **Final matching complete**. Gameplay stays locked with hands concealed.
 
 ## Recovery and connection handling
 
@@ -48,7 +60,9 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 
 ## Known limitations and unimplemented features
 
-- Play has no normal ending yet. Calling Cambio, final rounds, scoring and results are unavailable. There is no persistence, automatic reconnection, session resume or snapshot synchronization.
+- The board heading temporarily announces who called Cambio. The final presentation is undecided.
+- Play stops after final matching. Scoring, hand reveals and results are not implemented.
+- There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
 
@@ -60,7 +74,12 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [four self-matches and empty-hand pickup](code/client/test/matching/matchTurns.integration.test.jsx) |
 | IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [queen and king peeks, delayed acknowledgements and fresh swaps](code/client/test/powers/peekSwap.integration.test.jsx) |
 | IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [immediate and delayed wins through gift settlement](code/client/test/matching/delayedResult.integration.test.jsx), [competing matches and rejection recovery](code/client/test/matching/matchTurns.integration.test.jsx) |
+| IT-10 — Declaration | [Eligibility](code/server/test/turns/callCambio.unit.test.js), [gift settlement](code/server/test/matching/matchSettlement.unit.test.js), [socket visibility](code/server/test/turns/callCambio.integration.test.js), [command recovery](code/client/test/turns/callCambio.component.test.jsx), [four boards during a swap or gift](code/client/test/turns/callCambio.integration.test.jsx) |
+| IT-10 — Final turns | [All caller seats and turn endings](code/server/test/turns/finalRound.unit.test.js), [discard pickup event order](code/server/test/turns/finalRound.integration.test.js) |
+| IT-10, IT-11 — Final matching on the board | [Four boards through expiry, late gifts and recovery](code/client/test/turns/finalRound.integration.test.jsx), [allowances and timer cleanup](code/client/test/matching/matchingActions.component.test.jsx), [countdown and delayed settlement](code/client/test/matching/matchingUi.component.test.jsx) |
+| Final-turn caller protection | [Swap validation](code/server/test/powers/callerProtection.unit.test.js), [private rejections](code/server/test/powers/callerProtection.integration.test.js), [four boards with swaps and peeks](code/client/test/powers/callerProtection.integration.test.jsx) |
+| IT-10, IT-11 — Server final matching | [Deadline and settlement](code/server/test/matching/matchSettlement.unit.test.js), [private late rejections and late gifts](code/server/test/matching/finalGrace.integration.test.js), [overflow, missing penalties and redeal](code/server/test/matching/matchingRecovery.integration.test.js) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 
-IT-10 and IT-11 require endgame support. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.
+The scoring and results portions of IT-10 and IT-11 remain unimplemented. The [development deck ordering helper](code/Development.md#development-deck-ordering) has no automated coverage.

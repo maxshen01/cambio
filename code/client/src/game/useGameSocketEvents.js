@@ -72,7 +72,7 @@ function cleanupSubscription(subscription) {
   clearMatchTimers(subscription);
   cancelAcknowledgement(guard);
   const { state } = guard;
-  if (state.matchFlips.length || state.pendingMatch || state.pendingRequest
+  if (state.finalMatchGrace || state.matchFlips.length || state.pendingMatch || state.pendingRequest
     || state.matchFeedback || state.handLimitWarning || state.matchAttempted) {
     dispatch({ type: 'matchingSessionEnded' });
   }

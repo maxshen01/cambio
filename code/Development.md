@@ -24,6 +24,12 @@ Create `code/server/.env` locally if it is missing; an empty file is sufficient 
 
 ## Running locally
 
+### Final matching window
+
+Set `FINAL_MATCH_GRACE_MS=3000` in `code/server/.env` for a three-second window. Restart the server after editing. Both `npm.cmd start` and `npm.cmd run dev` use this setting. Missing or blank values default to 1000 ms. Invalid values stop startup. Use a positive whole number of milliseconds.
+
+The server sends the configured duration to all players when grace begins. Automated tests create their own rooms independently of the local setting.
+
 ### Development deck ordering
 
 For predictable manual card draws, add this to `code/server/.env` and run `npm.cmd run dev` from `code/server`:

@@ -4,7 +4,7 @@ import { checkDisplayName } from '../../../shared/displayName.js';
 import { logClientEvent } from '../socket/log.js';
 import { createCommandDispatcher } from './gameRequests.js';
 import { selectGameClient } from './gameSelectors.js';
-import { getPowerSelectionPolicy, isValidPowerSelection } from './powerPolicy.js';
+import { isValidPowerSelection } from './powerPolicy.js';
 
 /** Check actions against the latest synchronous state, including earlier commands in this render.
  * @param {{ socket: import('./sessionControl.js').GameSocket,
@@ -37,6 +37,10 @@ export function useGameActions({ socket, dispatch, session }) {
   function toggleReady() {
     const event = control.state.stage === 'lobby' && current().view.localPlayer?.isReady ? 'unready' : 'ready';
     submit('canReady', { action: event }, ack => socket.emit(event, {}, ack));
+  }
+
+  function callCambio() {
+    submit('canCallCambio', { action: 'callCambio' }, ack => socket.emit('callCambio', {}, ack));
   }
 
   function drawFromDeck() {
@@ -77,7 +81,7 @@ export function useGameActions({ socket, dispatch, session }) {
     }
     /** @type {import('../../../shared/protocol.js').ChoosePowerTargetsRequest} */
     let payload;
-    const policy = getPowerSelectionPolicy(state.powerPrompt);
+    const policy = current().view.powerSelectionPolicy;
     if (!policy) return;
     if (policy.kind === 'swap') {
       if (!('first' in target) || !isValidPowerSelection(policy, [target.first, target.second], state.cards, state.identity.playerId)) return;
@@ -101,7 +105,8 @@ export function useGameActions({ socket, dispatch, session }) {
   function choosePowerSwap(pair) {
     const state = control.state;
     const targets = pair && [pair.first, pair.second];
-    if (!targets || !state.identity || !isValidPowerSelection(getPowerSelectionPolicy(state.powerPrompt), targets, state.cards, state.identity.playerId)) return;
+    const policy = current().view.powerSelectionPolicy;
+    if (!targets || !state.identity || !isValidPowerSelection(policy, targets, state.cards, state.identity.playerId)) return;
     submit('canChoosePowerSwap', { action: 'choosePowerSwap' }, ack => socket.emit('choosePowerSwap', {
       first: { playerId: pair.first.playerId, handSlotId: pair.first.handSlotId },
       second: { playerId: pair.second.playerId, handSlotId: pair.second.handSlotId },
@@ -133,6 +138,6 @@ export function useGameActions({ socket, dispatch, session }) {
   /** @param {import('../../../shared/protocol.js').HandSlotRef} target */
   function chooseCardToGive(target) { sendHandAction(target, 'chooseCardToGive'); }
 
-  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, attemptMatch, chooseCardToGive,
+  return { joinLobby, notifyNameChanged, toggleReady, retryConnection, callCambio, attemptMatch, chooseCardToGive,
     drawFromDeck, drawFromDiscard, discardDrawnCard, replaceHandCard, usePower, choosePowerTargets, choosePowerSwap, skipPower, finishPowerPeek };
 }
