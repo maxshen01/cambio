@@ -1,4 +1,5 @@
-// Development-only seat configuration.
+// Shared development bot settings.
+export const MEMORY_ACCURACY = 0.9;
 
 /** @param {string | undefined} value */
 export function parseBotCount(value) {
