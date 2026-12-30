@@ -3,6 +3,7 @@ import { MEMORY_ACCURACY } from './config.js';
 
 /** @typedef {import('../../../shared/protocol.js').HandSlotRef} Slot */
 /** @typedef {import('../../../shared/protocol.js').CardView} CardView */
+/** @typedef {{ handSlotId: Slot['handSlotId'], cardId: number | null }[]} Hand */
 
 /** @param {Slot} slot */
 function key({ playerId, handSlotId }) {
@@ -44,6 +45,18 @@ export function createMemory(random = Math.random) {
   /** @param {Slot} slot */
   function getCard(slot) {
     return cards.get(key(slot));
+  }
+
+  /** Keep stable slot numbers even after matches leave gaps.
+   * @param {string} playerId
+   * @returns {Hand} */
+  function getHand(playerId) {
+    const hand = [];
+    for (const handSlotId of /** @type {const} */ ([1, 2, 3, 4, 5, 6, 7, 8])) {
+      const cardId = getCard({ playerId, handSlotId });
+      if (cardId !== undefined) hand.push({ handSlotId, cardId });
+    }
+    return hand;
   }
 
   /** Hidden peek notices do not change anything the observer already knows.
@@ -106,7 +119,7 @@ export function createMemory(random = Math.random) {
   }
 
   return {
-    deal, getCard, reveal, draw, activatePower, clearDraw, updateDiscard, swap, give, addPenalty, match, reset,
+    deal, getCard, getHand, reveal, draw, activatePower, clearDraw, updateDiscard, swap, give, addPenalty, match, reset,
     get drawnCardId() { return drawnCardId; },
     get discardTopId() { return discardTopId; },
   };

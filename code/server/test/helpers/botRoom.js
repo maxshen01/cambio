@@ -6,10 +6,11 @@ import { createPlaytestDeckPreparer } from '../../src/dev/playtestDeck.js';
 import { accepted, nextEvent } from './socket.js';
 import { harness, join } from './room.js';
 
-// Two independent bot perspectives on the same deal. Seat two takes the first turn.
-export async function memoryRoom(t) {
+// Freeze automatic decisions by default so memory scenarios can drive each action.
+export async function memoryRoom(t, { schedule = () => () => {}, options } = {}) {
   const room = await harness(t, undefined, {
     random: () => 0.25, prepareDeck: createPlaytestDeckPreparer('7_of_clubs'),
+    ...options,
   });
   const human = await room.connect();
   await join(human, 'Human');
@@ -17,7 +18,7 @@ export async function memoryRoom(t) {
   for (const name of ['First', 'Second']) {
     const ready = nextEvent(human, 'playerReady');
     const memory = createMemory(() => 0);
-    const socket = connectBot(`http://127.0.0.1:${room.port}`, name, memory);
+    const socket = connectBot(`http://127.0.0.1:${room.port}`, name, memory, schedule);
     t.after(() => socket.disconnect());
     await ready;
     bots.push({ socket, memory });
@@ -29,6 +30,39 @@ export async function memoryRoom(t) {
   await accepted(human, 'ready', {});
   const [firstDeal, secondDeal] = await Promise.all(deals);
   return { ...room, human, guest, bots, firstDeal, secondDeal };
+}
+
+// Give the first bot a known nine, and both bots a low second opening face.
+// Only the decision clock is manual. All game events use the real server.
+export async function turnRoom(t, draws) {
+  const pending = new Map();
+  function schedule(run, delay) {
+    pending.set(run, delay);
+    return () => pending.delete(run);
+  }
+  function prepareDeck(cards) {
+    const selected = new Map([[6, 9], [14, 1], [7, 2], [15, 3]]);
+    draws.forEach((id, index) => selected.set(17 + index, id));
+    const reserved = new Set();
+    for (const [position, id] of selected) {
+      const index = cards.findIndex((card, i) => card.cardId === id && !reserved.has(i));
+      if (index === -1) throw new Error('Missing fixture card');
+      const target = cards.length - position;
+      [cards[index], cards[target]] = [cards[target], cards[index]];
+      reserved.add(target);
+    }
+  }
+  const room = await memoryRoom(t, { schedule, options: { random: () => 0, prepareDeck } });
+  const { human, guest, firstDeal, bots } = room;
+  const turn = nextEvent(human, 'turnChanged');
+  for (const player of [human, guest]) await accepted(player, 'ready', { dealId: firstDeal.dealId });
+  await turn;
+  const drawn = nextEvent(human, 'cardDrawn');
+  await accepted(human, 'drawCard', { source: 'deck' });
+  const start = nextEvent(bots[0].socket, 'turnChanged');
+  await accepted(human, (await drawn).availablePower ? 'skipPower' : 'discardDrawnCard', {});
+  await start;
+  return { ...room, pending };
 }
 
 export function waitForReadyPlayers(observer, count, { afterDeal = false } = {}) {
