@@ -16,7 +16,8 @@ export function PlayerHand({ player, position, turnPlayerId, showReadiness, flip
       <div className="setup-player__details">
         <span className="seat__circle" aria-hidden="true" />
         <span className="seat__name">{player.displayName}</span>
-        {showReadiness && <span className={`seat__readiness seat__readiness--${player.isReady ? 'ready' : 'waiting'}`}>
+        {showReadiness && !player.connected && <span>Disconnected</span>}
+        {showReadiness && player.connected && <span className={`seat__readiness seat__readiness--${player.isReady ? 'ready' : 'waiting'}`}>
           <span className="visually-hidden">{player.isReady ? 'Ready' : 'Not ready'}</span>
         </span>}
         {isCurrentTurn && <span className="visually-hidden">Current turn</span>}

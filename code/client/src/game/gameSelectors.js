@@ -29,7 +29,7 @@ function selectGameContext(state) {
   const localPlayer = state.players.find(player => player.playerId === playerId);
   const isConnected = state.connection === 'connected';
   const hasJoined = Boolean(state.identity && localPlayer);
-  const allReady = state.players.filter(player => player.isReady).length === 4;
+  const readyCount = state.players.filter(player => player.connected && player.isReady).length;
   const isPending = state.joinPending || state.readyPending || state.pendingRequest !== null;
 
   const isPlaying = isConnected && hasJoined && isPlayingStage(state);
@@ -45,7 +45,7 @@ function selectGameContext(state) {
     && state.drawnCard?.playerId !== playerId;
 
   return {
-    localPlayer, isConnected, hasJoined, allReady, isPending,
+    localPlayer, isConnected, hasJoined, readyCount, allReady: readyCount === 4, isPending,
     isPlaying, hasMyDrawnCard, ownsUnresolvedTurn, turnAvailable, localGift, isReplacing, isMatching,
   };
 }
@@ -61,11 +61,12 @@ function selectGameView(state, context) {
     joined: context.hasJoined,
     isPlaying: context.isPlaying,
     allReady: context.allReady,
+    readyCount: context.readyCount,
     connectionStatus: selectConnectionStatus(state, context.hasJoined),
 
     completedResult: state.completedResult,
     scoreboard: selectScoreboard(state.completedResult),
-    players: state.completedResult?.players.map(player => player.summary) ?? state.players,
+    players: state.players,
     cards: state.cards,
     turnPlayerId: state.turnPlayerId,
     drawnCard: state.drawnCard,
@@ -113,7 +114,7 @@ function selectConnectionStatus(state, joined) {
   }
   if (state.connection === 'failed') return 'Connection failed';
   if (state.connection === 'connecting') return 'Connecting to server\u2026';
-  if (!joined && (state.joinPending || state.identity)) return 'Joining lobby\u2026';
+  if (!joined && (state.joinPending || state.identity)) return 'Joining table\u2026';
   return 'Connected';
 }
 
@@ -188,10 +189,9 @@ function selectLobbyPermissions(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function canToggleReady(state, context) {
   if (!context.isConnected || !context.hasJoined || context.isPending) return false;
-  if (isPlayingStage(state) || state.stage === 'roundOver') return false;
-  if (!context.localPlayer?.isReady) return true;
-  // Only a lobby player can undo readiness before the last confirmation.
-  return state.stage === 'lobby' && !context.allReady;
+  if (!context.localPlayer?.connected || context.allReady) return false;
+  if (state.stage === 'memorization') return !context.localPlayer.isReady;
+  return state.stage === 'waitingForPlayers' || state.stage === 'roundOver';
 }
 
 /** @param {GameClientState} state @param {GameContext} context */

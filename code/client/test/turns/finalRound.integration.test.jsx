@@ -14,10 +14,11 @@ function expectFinalHands(view, result) {
     result.players.filter(({ summary }) => result.winners.includes(summary.playerId))
       .flatMap(({ hand }) => hand.map(card => CARD_IMAGES[card.cardId])),
   );
-  expect(board.querySelector('button, .setup-deck, .setup-discard, .advice-panel, [aria-current], .seat__readiness')).toBeNull();
+  expect(board.querySelector('.setup-deck, .setup-discard, .advice-panel, [aria-current]')).toBeNull();
   for (const { summary, hand } of result.players) {
     const seat = board.querySelector(`[aria-label="Seat ${summary.seatId}"]`);
     expect(seat).toHaveTextContent(summary.displayName);
+    expect(seat).toHaveTextContent('Not ready');
     expect(seat.querySelectorAll('img')).toHaveLength(hand.length);
     for (const { handSlotId, cardId } of hand) {
       const face = seat.querySelector(`[data-slot="${handSlotId}"] img`);
@@ -81,7 +82,7 @@ it('all four boards follow three final turns and stop before the caller', async 
       for (const [index, view] of views.entries()) {
         expectFinalHands(view, gameState.completedResult);
         expect(query(index).queryByRole('timer')).toBeNull();
-        expect(view.container.querySelector('button:enabled')).toBeNull();
+        expect(button(index, 'Ready Up')).toBeEnabled();
         expect(events[index].slice(4)).toEqual([
           ['roundOver', gameState.completedResult], ['gameOver', { winners: gameState.winners }],
         ]);

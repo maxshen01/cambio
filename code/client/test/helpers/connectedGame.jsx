@@ -88,7 +88,7 @@ export async function connectedGame({
       views.push(render(<App socket={socket} />));
       await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
       fireEvent.change(query(index).getByRole('textbox'), { target: { value: 'Player ' + (index + 1) } });
-      fireEvent.click(button(index, 'Join lobby'));
+      fireEvent.click(button(index, 'Join table'));
       await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
     }
     for (const index of views.keys()) fireEvent.click(button(index, 'Ready Up'));

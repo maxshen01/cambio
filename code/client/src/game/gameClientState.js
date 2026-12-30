@@ -15,7 +15,7 @@
  * @property {Connection} connection
  * @property {Identity | null} identity
  * @property {PlayerSummary[]} players
- * @property {'lobby' | 'memorization' | 'active' | 'finalRound' | 'roundOver'} stage
+ * @property {'waitingForPlayers' | 'memorization' | 'active' | 'finalRound' | 'roundOver'} stage
  * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult
  * @property {string | null} turnPlayerId
  * @property {string | null} cambioCalledBy
@@ -81,7 +81,7 @@ export function initialGameClientState(connected) {
     connection: connected ? 'connected' : 'connecting',
     identity: null,
     players: [],
-    stage: 'lobby',
+    stage: 'waitingForPlayers',
     completedResult: null,
     cards: [],
     turnPlayerId: null,

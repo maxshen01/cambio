@@ -78,7 +78,7 @@ export function confirmReadiness(state, playerId, isReady) {
  * @returns {GameClientState}
  */
 export function beginTurn(state, playerId) {
-  if (state.connection !== 'connected' || !state.identity || state.stage === 'lobby' || state.stage === 'roundOver'
+  if (state.connection !== 'connected' || !state.identity || state.stage === 'waitingForPlayers' || state.stage === 'roundOver'
     || playerId === state.cambioCalledBy || (state.stage === 'finalRound' && state.turnPlayerId === null)
     || !state.players.some(player => player.playerId === playerId)) return state;
   return {
@@ -199,11 +199,11 @@ export function resolveSwap(state, notice) {
  * @param {PlayerSummary[]} players
  * @returns {GameClientState}
  */
-export function returnToLobby(state, players) {
+export function returnToWaitingTable(state, players) {
   return {
     ...state,
     players,
-    stage: 'lobby',
+    stage: 'waitingForPlayers',
     completedResult: null,
     cambioCalledBy: null,
     awaitingExposedTop: false,
@@ -265,7 +265,7 @@ function isValidRoundResult(state, result) {
  */
 export function clearDisconnectedSession(state) {
   return {
-    ...returnToLobby(state, []),
+    ...returnToWaitingTable(state, []),
     connection: 'lost',
     identity: null,
     submittedNameRevision: null,

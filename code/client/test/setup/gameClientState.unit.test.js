@@ -100,7 +100,7 @@ it.each([
 ])('loss during %s clears private state and ignores late events and requests', (_stage, fixture) => {
   const lost = gameClientReducer(fixture(), { type: 'connectionLost' });
   expect(lost).toMatchObject({
-    connection: 'lost', identity: null, players: [], cards: [], stage: 'lobby', turnPlayerId: null,
+    connection: 'lost', identity: null, players: [], cards: [], stage: 'waitingForPlayers', turnPlayerId: null,
     drawnCard: null, discardTop: null, movement: null, powerPrompt: null,
     joinPending: false, readyPending: false, pendingRequest: null, awaitingTurn: false,
   });

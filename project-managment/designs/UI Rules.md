@@ -73,10 +73,10 @@ Opening-card visibility and readiness eligibility follow [setup and memorization
 ## Results
 
 - Hide the green match-results popup before the round ends. Lobby readiness is shown by the ticks and crosses beside the seats; no scores are available in the lobby.
-- At `roundOver`, open the green match-results popup using the final `GameStateView.winners` and `scores` to show the winner or joint winners and every player's final score. Keep player names attached to their seats and hide the lobby readiness marks. The result is terminal for this one-round MVP: **Ready Up** stays visible but disabled, and no restart or new deal is offered.
+- At `roundOver`, open the green match-results popup using the final `GameStateView.winners` and `scores` to show the winner or joint winners and every player's final score. After the reveal, show **Ready Up** and a live count below the standings. Use the same confirmation and request locking as the initial deal. Show ticks or crosses beside connected players at their seats and label departed players as disconnected. Keep results and hands visible until `dealComplete` restores the deck and opens memorization.
 - A later `playerDisconnected` updates that seat's connection indicator without clearing the final results. Do not replace the result with a new lobby.
 
-Scoring, tie breaks, and terminal-round policy follow [Cambio and scoring](../Game%20Rules.md#cambio-final-grace-and-scoring); final payloads and ordering follow [roundOver](../Events%20Contract.md#roundover) and [gameOver](../Events%20Contract.md#gameover). The sketch's green central box is this results popup, never a lobby score panel.
+Scoring, tie breaks, and rematches follow [Cambio and scoring](../Game%20Rules.md#cambio-final-grace-and-scoring); final payloads and ordering follow [roundOver](../Events%20Contract.md#roundover) and [gameOver](../Events%20Contract.md#gameover). The sketch's green central box is this results popup, never a lobby score panel.
 
 ## Shared feedback and accessibility
 

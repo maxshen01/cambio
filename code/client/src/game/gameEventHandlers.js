@@ -97,7 +97,7 @@ function onDisconnect(sub) {
 function onPlayers(sub, lobby) {
   if (!isCurrent(sub)) return;
   sub.dispatch({ type: 'playersReceived', players: lobby.players });
-  logClientEvent('lobby', 'received', { playerCount: lobby.players.length });
+  logClientEvent('waitingForPlayers', 'received', { playerCount: lobby.players.length });
 }
 
 /** Departure updates connections during play and cancels setup before play.

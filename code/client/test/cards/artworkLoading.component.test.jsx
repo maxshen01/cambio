@@ -116,7 +116,7 @@ it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baselin
 
 it('begins preloading the public artwork while the join dialog is displayed', () => {
   render(<App socket={new FakeSocket()} />);
-  expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Join the table' })).toBeInTheDocument();
   expect(preloadCardArtwork).toHaveBeenCalledTimes(1);
 });
 

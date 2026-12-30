@@ -90,7 +90,7 @@ it('offers reload when a readiness acknowledgement never arrives', () => {
   const socket = new FakeSocket();
   render(<App socket={socket} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'One' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Join lobby' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     socket.receive('playerJoined', { players: [{ ...players[0], isReady: false }] });
     socket.emissions[0].ack(identity);

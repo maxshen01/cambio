@@ -40,7 +40,8 @@ test('idle expiry publishes the same complete result once to the four participan
   await expectMatchError(room, 0, 'attemptMatch', matchTarget(room, 0), 'MATCH_NOT_AVAILABLE');
   await expectMatchError(room, 0, 'chooseCardToGive', matchTarget(room, 0), 'GIFT_NOT_AVAILABLE');
   await expectMatchError(room, 0, 'drawCard', { source: 'deck' }, 'NOT_YOUR_TURN');
-  await expectMatchError(room, 0, 'ready', {}, 'READY_NOT_AVAILABLE');
+  await sendMatchAction(room, 0, 'ready', {});
+  assert.equal(state.players.find(player => player.id === ids[0]).isReady, true);
   state.players[0].displayName = 'Changed';
   state.players[0].isReady = true;
   state.players[0].hand.pop();
@@ -105,7 +106,7 @@ for (const cause of ['disconnect', 'missing penalty', 'scoring failure']) {
     assert.equal((await aborted).reason, cause === 'disconnect' ? 'PLAYER_DISCONNECTED' : 'SERVER_ERROR');
     await room.drain();
     assert.equal(logs.mock.callCount(), cause === 'disconnect' ? 0 : 1);
-    assert.equal(state.phase, 'lobby');
+    assert.equal(state.phase, 'waitingForPlayers');
     assert.equal(state.completedResult, null);
     if (cause !== 'scoring failure') assert.equal(timers[0].cancelled, true);
     assert.ok(room.records.flat().every(({ event }) => !['roundOver', 'gameOver'].includes(event)));
@@ -120,3 +121,21 @@ for (const cause of ['disconnect', 'missing penalty', 'scoring failure']) {
     assert.equal(state.phase, 'finalRound');
   });
 }
+
+test('a ready player leaving after scoring keeps their final hand but loses their mark', async t => {
+  const room = await timedFinalRoom(t);
+  room.setElapsed(2750);
+  room.timers[0].callback();
+  await room.drain();
+  const { clients, gameState } = room;
+  const result = gameState.completedResult;
+  await sendMatchAction(room, 0, 'ready', {});
+  const departure = nextEvent(clients[1], 'playerDisconnected');
+  await room.disconnect(clients[0]);
+  const { players } = await departure;
+  assert.equal(players[0].connected, false);
+  assert.equal(players[0].isReady, false);
+  for (const index of [1, 2, 3]) await sendMatchAction(room, index, 'ready', {});
+  assert.equal(gameState.phase, 'roundOver');
+  assert.equal(gameState.completedResult, result);
+});

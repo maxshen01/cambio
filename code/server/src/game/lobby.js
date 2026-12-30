@@ -3,7 +3,7 @@ import { checkDisplayName, sameDisplayName } from '../../../shared/displayName.j
 import { DomainError } from './domainError.js';
 import { resetSetup } from './state.js';
 import { createPlayer } from './player.js';
-import { isUndealtLobby, isMemorization } from './selectors.js';
+import { isWaitingForPlayers, isMemorization } from './selectors.js';
 import { findAvailableSeat, playersInSeatOrder } from './seats.js';
 /** @typedef {import('./types.js').GameState} GameState */
 
@@ -24,7 +24,7 @@ export function joinPlayer(state, { id, displayName }) {
     throw new DomainError('INVALID_NAME', 'That name is already taken.');
   }
 
-  if (!isUndealtLobby(state)) {
+  if (!isWaitingForPlayers(state)) {
     throw new DomainError('GAME_ALREADY_STARTED', 'The game has already started.');
   }
 
@@ -44,7 +44,7 @@ export function joinPlayer(state, { id, displayName }) {
  * @param {string} id */
 export function removeLobbyPlayer(state, id) {
   const memorizing = isMemorization(state);
-  if (!isUndealtLobby(state) && !memorizing) {
+  if (!isWaitingForPlayers(state) && !memorizing) {
     return false;
   }
 

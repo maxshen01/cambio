@@ -35,7 +35,7 @@ export function useGameActions({ socket, dispatch, session }) {
   }
 
   function toggleReady() {
-    const event = control.state.stage === 'lobby' && current().view.localPlayer?.isReady ? 'unready' : 'ready';
+    const event = current().view.localPlayer?.isReady ? 'unready' : 'ready';
     submit('canReady', { action: event }, ack => socket.emit(event, {}, ack));
   }
 

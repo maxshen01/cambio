@@ -31,7 +31,7 @@ async function finalBoard() {
   const socket = new FakeSocket();
   const view = render(<StrictMode><App socket={socket} /></StrictMode>);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Player 1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Join lobby' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
@@ -101,7 +101,7 @@ it('replaces pending match faces, keeps slots in place and ignores late gameplay
   expect(board.querySelectorAll('img')).toHaveLength(3);
   expect(slots[0]).toBeEmptyDOMElement();
   expect(slots[2].querySelector('img')).toHaveAttribute('src', CARD_IMAGES[1]);
-  expect(board.querySelector('button')).toBeNull();
+  expect(within(panel).getByRole('button', { name: 'Ready Up' })).toBeEnabled();
   act(() => socket.receive('dealComplete', { cards }));
   expect(panel).not.toBeInTheDocument();
   expect(screen.getByAltText('Deck')).toBeVisible();
@@ -201,3 +201,38 @@ for (const action of ['disconnect', 'deal', 'unmount']) {
     expect(screen.queryByRole('region', { name: 'Final hands' })).toBeNull();
   });
 }
+
+it('keeps results through four ready notices and locks each button until its reply', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const { socket } = await finalBoard();
+  act(() => socket.receive('roundOver', result));
+  const panel = screen.getByRole('region', { name: 'Game results' });
+  const ready = within(panel).getByRole('button', { name: 'Ready Up' });
+  const standings = screen.getByRole('table').textContent;
+  fireEvent.click(ready);
+  fireEvent.click(ready);
+  expect(socket.emissions.filter(item => item.event === 'ready')).toHaveLength(1);
+  expect(ready).toBeDisabled();
+  expect(panel).toHaveTextContent('0/4 ready');
+  act(() => socket.receive('playerReady', { playerId: 'p1' }));
+  const undo = within(panel).getByRole('button', { name: 'Unready' });
+  expect(undo).toBeDisabled();
+  act(() => socket.emissions.at(-1).ack({ ok: true }));
+  fireEvent.click(undo);
+  expect(socket.emissions.at(-1).event).toBe('unready');
+  expect(undo).toBeDisabled();
+  act(() => socket.reject({ code: 'READY_NOT_AVAILABLE', message: 'Try again' }));
+  expect(undo).toBeEnabled();
+  expect(panel).toHaveTextContent('1/4 ready');
+  act(() => {
+    for (const playerId of ['p2', 'p3', 'p4']) socket.receive('playerReady', { playerId });
+  });
+  expect(undo).toBeDisabled();
+  expect(panel).toHaveTextContent('4/4 ready');
+  expect(screen.getByRole('table').textContent).toBe(standings);
+  expect(screen.getAllByAltText(/face up/)).toHaveLength(3);
+  expect(screen.queryByAltText('Deck')).toBeNull();
+  act(() => socket.receive('dealComplete', { cards }));
+  expect(panel).not.toBeInTheDocument();
+  expect(screen.getByAltText('Deck')).toBeVisible();
+});

@@ -6,7 +6,7 @@ Provide a functional online Cambio game for four friends using desktop browsers,
 
 ## Scope and exclusions
 
-- Exactly four players, one shared game room, and one round per game; show final scores and winners, then finish.
+- Exactly four players, one shared game room, and one round per game; show final scores and winners, then allow the same four players to ready for another game.
 - Join by shared link without accounts or matchmaking.
 - Real-time updates via WebSockets. The server owns all hidden card data and independently validates every action, even when the UI also prevents invalid actions.
 - A bare-basics, functional UI with card images showing suit/rank rather than plain text.

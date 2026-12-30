@@ -13,7 +13,7 @@ These rules describe the intended game. See the [implementation summary](../IMPL
 - A randomised player will start. Play will commence clockwise.
 - After any deck draw, including a penalty draw, leaves two cards, shuffle all discard cards below the top two back into the bottom of the deck. The two remaining deck cards stay on top. If the discard pile has fewer than three cards, retry after later draws or discards while the deck remains low. Deck and pile counts are not shown to players.
 
-- Four connected, seated players must all be ready before dealing; filling the fourth seat alone does not deal. A seated player may ready before the room is full, or unready in the undealt lobby while fewer than four players are ready. Duplicate readiness requests do nothing. Dealing resets all ready marks for the separate memorization confirmation; Unready is unavailable during memorization.
+- Four connected, seated players must all be ready before dealing; filling the fourth seat alone does not deal. A seated player may ready before the room is full, or unready at the waiting table or after scoring while fewer than four players are ready. Duplicate readiness requests do nothing. Dealing resets all ready marks for the separate memorization confirmation; Unready is unavailable during memorization.
 - Opening faces are private: each player sees only their own slots `2` and `4` until their memorization Ready is accepted. A rejected confirmation preserves those faces. Once all four confirm, randomly choose the first player and begin clockwise play. There is no memorization or turn timer.
 
 ## Turns and draw resolution
@@ -77,7 +77,7 @@ These rules describe the intended game. See the [implementation summary](../IMPL
 - After the caller's turn ends, players are not allowed to use power cards to swap with the person who called Cambio’s cards. The caller may still use a pending swap power on their own turn after calling.
 - Players are allowed to match the person who called cambio’s cards.
 - Cambio may be called only once per round by the current player during an unresolved active turn. No player holds a turn during final grace; the server accepts match attempts only if received strictly before its deadline. A gift from an accepted attempt can be completed after the deadline, with its automatic penalty included before scoring. Client countdowns and animations do not extend that deadline.
-- Scores are totals of the remaining hand cards using the values above. Joint winners are reported in seat order. The completed one-round result is terminal: no further turn or match actions, restart, or new deal are offered. Later disconnects preserve final hands, scores, and winners.
+- Scores are totals of the remaining hand cards using the values above. Joint winners are reported in seat order. No more turns or matches are allowed in the finished game. Four connected players can ready for another game. A departure clears that player?s readiness and preserves final hands, scores and winners. Seats cannot be replaced during results.
 
 ## Disconnect and abort lifecycle
 

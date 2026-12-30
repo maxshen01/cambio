@@ -21,7 +21,7 @@ async function board(localId = 'p1', source = null, offer = false) {
   const socket = new FakeSocket();
   const view = render(<StrictMode><App socket={socket} /></StrictMode>);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Player' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Join lobby' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: localId, seatId: Number(localId.slice(1)) });

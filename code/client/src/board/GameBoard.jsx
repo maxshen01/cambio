@@ -69,12 +69,14 @@ export function GameBoard(props) {
       </div>}
       <ol className="setup-players" aria-label="Players and hands">
         {players.map(player => (
-          <PlayerHand key={player.playerId} player={player} showReadiness={!view.isPlaying && !finished}
+          <PlayerHand key={player.playerId} player={player} showReadiness={!view.isPlaying && (!finished || Boolean(scoreboard))}
             position={getSeatPosition(player.seatId, identity.seatId)} turnPlayerId={turnPlayerId}
             slotFor={slotFor} descriptionId={descriptionId} flipped={matchFeedback?.result.whoFlipped === player.playerId} />
         ))}
       </ol>
-      {scoreboard && <Scoreboard scoreboard={scoreboard} localId={identity.playerId} />}
+      {scoreboard && <Scoreboard scoreboard={scoreboard} localId={identity.playerId}
+        readyCount={view.readyCount} isReady={view.localPlayer?.isReady ?? false}
+        canReady={canReady} onReady={actions.toggleReady} />}
       {!finished && <CardPiles artworkReady={artwork.ready} drawnCard={drawnCard} discardTop={discardArtwork.ready ? discardTop : null}
         highlightDrawn={Boolean(prompt)}
         canUsePower={canUsePower} onUsePower={actions.usePower}

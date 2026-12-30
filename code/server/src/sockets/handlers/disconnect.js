@@ -3,6 +3,7 @@ import { removeLobbyPlayer } from '../../game/lobby.js';
 import { toLobbyView } from '../../game/views/lobbyView.js';
 import { PLAYER_ROOM } from '../rooms.js';
 import { logSocket } from '../log.js';
+import { isRoundOver } from '../../game/selectors.js';
 import { isLiveGame } from '../../game/recovery.js';
 import { abortGame } from '../abort.js';
 
@@ -15,11 +16,15 @@ import { abortGame } from '../abort.js';
 export function registerDisconnect(io, socket, gameState, run) {
   socket.on('disconnect', reason => run(socket, 'disconnect', () => {
     logSocket('info', socket.id, 'disconnect', 'disconnected', { reason });
-    if (isLiveGame(gameState)) {
+    const finished = isRoundOver(gameState);
+    if (finished || isLiveGame(gameState)) {
       const player = gameState.players.find(player => player.id === socket.id);
       if (!player || !player.connected) return;
       player.connected = false;
+      if (finished) player.isReady = false;
       io.to(PLAYER_ROOM).emit('playerDisconnected', toLobbyView(gameState));
+      // Keep the scored hands and identities visible to the remaining players.
+      if (finished) return;
       abortGame(io, gameState, { reason: 'PLAYER_DISCONNECTED', playerId: player.id });
       logSocket('info', socket.id, 'gameAborted', 'broadcast', { reason: 'PLAYER_DISCONNECTED' });
       return;

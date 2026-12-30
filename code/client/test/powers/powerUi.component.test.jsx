@@ -13,7 +13,7 @@ async function board(localId = 'p1', power = 'selfPeek') {
   render(<StrictMode><App socket={socket} /></StrictMode>);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => offerPower(socket, localId, power));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   return { socket, user };

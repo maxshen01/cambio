@@ -17,16 +17,16 @@ export function App({ socket }) {
   const { canJoin, canReady, canRetry } = permissions;
   const { joinLobby, notifyNameChanged, toggleReady, retryConnection } = actions;
   const showJoinDialog = !joined;
-  const title = stage === 'lobby' ? 'Cambio lobby' : 'Cambio';
+  const title = stage === 'waitingForPlayers' ? 'Waiting for players' : 'Cambio';
 
   return (
     <main className="lobby">
-      <div className={`lobby__content${stage !== 'lobby' ? ' lobby__content--setup' : ''}`} inert={showJoinDialog ? true : undefined}>
+      <div className={`lobby__content${stage !== 'waitingForPlayers' ? ' lobby__content--setup' : ''}`} inert={showJoinDialog ? true : undefined}>
         <h1 className="lobby__title" aria-live="polite">
           {view.callerName && !view.completedResult ? `${view.callerName} called Cambio` : title}
         </h1>
         {!showJoinDialog && !view.isPlaying && error && <p className="lobby__error" role="alert">{error.message}</p>}
-        {stage !== 'lobby' && identity ? (
+        {stage !== 'waitingForPlayers' && identity ? (
           <GameBoard identity={identity} view={view} permissions={permissions} actions={actions} />
         ) : <LobbyScreen players={players} localSeatId={identity?.seatId}
           isReady={localPlayer?.isReady ?? false} canReady={canReady} onReady={toggleReady} />}

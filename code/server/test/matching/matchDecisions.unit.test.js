@@ -154,7 +154,7 @@ test('membership, phase, pile, allowance, and malformed/empty targets reject wit
   state.players[0].connected = false;
   rejectsUnchanged(state, () => resolveMatchAttempt(state, 'p1', target()), 'NOT_IN_ROOM');
   state.players[0].connected = true;
-  for (const phase of ['lobby', 'memorization', 'roundOver', 'gameAborted']) {
+  for (const phase of ['waitingForPlayers', 'memorization', 'roundOver', 'gameAborted']) {
     state.phase = phase;
     rejectsUnchanged(state, () => resolveMatchAttempt(state, 'p1', target()), 'MATCH_NOT_AVAILABLE');
   }
@@ -328,7 +328,7 @@ test('setup reset, abort, and a fresh deal clear consumed allowances', () => {
     assert.deepEqual(state.matchAttemptedBy, new Set());
   }
   const state = activeGame();
-  state.phase = 'lobby';
+  state.phase = 'waitingForPlayers';
   for (const player of state.players) { player.hand = []; player.isReady = true; }
   state.matchAttemptedBy.add('p1');
   assert.equal(dealIfReady(state, () => 0), true);

@@ -158,16 +158,19 @@ input {
   transform: rotate(45deg);
 }
 
-.ready-button {
+.lobby__table > .ready-button {
   position: absolute;
   bottom: 23%;
   left: 50%;
+  transform: translateX(-50%);
+}
+
+.ready-button {
   padding: 0.55rem 1.1rem;
   border: 0;
   border-radius: 999px;
   background: #78d851;
   color: #17212b;
-  transform: translateX(-50%);
 }
 
 .ready-button:disabled {
@@ -615,6 +618,19 @@ input {
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+.scoreboard__rematch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff40;
+}
+
+.scoreboard__rematch .ready-button { min-width: 7rem; font-weight: 600; }
+.scoreboard__rematch .ready-button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 
 .scoreboard:focus-visible { outline: 3px solid #155ea6; outline-offset: 4px; }
 .scoreboard h2 { margin: 0; font-size: 1.55rem; line-height: 1.2; color: #ffe59a; }

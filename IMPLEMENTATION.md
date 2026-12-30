@@ -2,11 +2,11 @@
 
 This page describes what four players can do today. The [Game Rules](project-managment/Game%20Rules.md) and [Events Contract](project-managment/Events%20Contract.md) cover the full intended game.
 
-## Lobby and setup
+## Waiting for players and setup
 
 Players join one room with unique, normalized display names. They can ready or unready before the room fills. Four connected, ready players trigger a deal from two shuffled decks including jokers. Each player receives four cards and sees only their own bottom two faces.
 
-Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/setup.js) tracks lobby, memorization and active play as separate phases.
+Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/setup.js) tracks the waiting table, memorization and active play as separate phases.
 
 ## Ordinary turns and discard handling
 
@@ -62,6 +62,12 @@ On `roundOver`, the [client](code/client/src/game/gameTransitions.js) replaces t
 
 After the reveal, a persistent green [scoreboard](code/client/src/board/Scoreboard.jsx) announces the winners and shows each winning hand separately. Empty hands are labelled. The standings show all four players, card counts and scores, mark the local player and identify who called Cambio. Equal scores and card counts share a place in seat order. The centre of the board expands to keep the hands around it visible. If artwork fails, card names appear in its place and players can retry without replaying the reveal.
 
+## Playing again
+
+After the reveal, **Ready Up** and a count appear below the standings. Ticks and crosses beside the seats show current readiness. Players can **Unready** until four connected players are ready. The standings and revealed hands stay in place until each player receives their private `dealComplete` event.
+
+A new deal keeps the same connections, names, seats and grace duration. Scores and all other game data reset. Everyone confirms memorization again before the server randomly chooses the first turn. A departure during results clears that seat's ready mark and preserves its final hand.
+
 ## Recovery and connection handling
 
 The [client](code/client/src/game/gameRequests.js) waits for a private acknowledgement for every command, including joining and readiness. The board continues to receive events while controls are locked. After ten seconds without an outcome, the client disconnects and offers reload to rejoin. It never retries automatically. A seated timeout during play triggers the usual departure and abort.
@@ -72,7 +78,7 @@ The [client](code/client/src/game/gameRequests.js) waits for a private acknowled
 
 ## Known limitations and unimplemented features
 
-- Rematches and post-game seat replacement are unavailable. Restart the server for another game after scoring.
+- A rematch requires all four original players to stay connected. If someone leaves during results, restart the server to seat a new group.
 - There is no persistence, automatic reconnection, session resume or snapshot synchronization.
 
 ## Automated coverage
@@ -94,6 +100,7 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-10, IT-11 — Automatic completion | [Deadline, gift ordering, participant-only results, stale callbacks and fault recovery](code/server/test/scoring/roundCompletion.integration.test.js) |
 | IT-10, IT-11 — Final hands | [Four boards with identical final faces](code/client/test/turns/finalRound.integration.test.jsx), [timing, reduced motion, late events and cleanup](code/client/test/turns/finalReveal.component.test.jsx) |
 | IT-10, IT-11 — Scoreboard | [Rankings, joint winners, empty hands and persistent results](code/client/test/turns/finalReveal.component.test.jsx), [artwork failure and retry](code/client/test/cards/artworkLoading.component.test.jsx) |
+| Rematches | [Reversible readiness and reset](code/server/test/setup/rematchReady.unit.test.js), [successive private deals and departure](code/client/test/turns/rematch.integration.test.jsx) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 

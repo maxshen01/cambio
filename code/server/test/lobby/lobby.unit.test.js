@@ -17,7 +17,7 @@ test('join rejection precedence is membership, name, stage, then capacity', () =
   assert.throws(() => joinPlayer(state, { id: '5', displayName: '1' }), { code: 'INVALID_NAME' });
   assert.throws(() => joinPlayer(state, { id: '5', displayName: 'Five' }), { code: 'GAME_ALREADY_STARTED' });
   assert.deepEqual(state, before);
-  state.phase = 'lobby';
+  state.phase = 'waitingForPlayers';
   assert.throws(() => joinPlayer(state, { id: '5', displayName: 'Five' }), { code: 'ROOM_FULL' });
 });
 

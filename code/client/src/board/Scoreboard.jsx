@@ -1,8 +1,10 @@
+// Standings stay fixed while the table votes to play again.
+import { ReadyButton } from './ReadyButton.jsx';
 import { FinalCard } from '../cards/FinalCard.jsx';
 
 /** @param {{ scoreboard: NonNullable<import('../game/gameSelectors.js').GameView['scoreboard']>,
- * localId: string }} props */
-export function Scoreboard({ scoreboard, localId }) {
+ * localId: string, readyCount: number, isReady: boolean, canReady: boolean, onReady: () => void }} props */
+export function Scoreboard({ scoreboard, localId, readyCount, isReady, canReady, onReady }) {
   const { announcement, winners, rows, caller } = scoreboard;
   return (
     <section className="scoreboard" aria-label="Game results" tabIndex={0}>
@@ -35,6 +37,10 @@ export function Scoreboard({ scoreboard, localId }) {
         </tbody>
       </table>
       <p><strong>{caller}</strong> called Cambio</p>
+      <div className="scoreboard__rematch">
+        <span role="status">{readyCount}/4 ready</span>
+        <ReadyButton isReady={isReady} canReady={canReady} onReady={onReady} />
+      </div>
     </section>
   );
 }

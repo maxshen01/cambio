@@ -37,7 +37,7 @@ export function JoinForm({ connected, connectionLost = false, pending = false, o
       />
       <p id="name-rules" className="join-dialog__hint">1–20 characters: letters, numbers, spaces, apostrophes, hyphens, or periods.</p>
       {name && checkedName.error && <p className="join-dialog__error" role="alert">{checkedName.error}</p>}
-      <button type="submit" disabled={!canJoin}>Join lobby</button>
+      <button type="submit" disabled={!canJoin}>Join table</button>
     </form>
   );
 }

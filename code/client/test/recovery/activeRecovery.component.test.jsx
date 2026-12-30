@@ -36,7 +36,7 @@ for (const reason of ['PLAYER_DISCONNECTED', 'SERVER_ERROR']) {
     }
     act(() => socket.receive('gameAborted', { reason, ...(reason === 'PLAYER_DISCONNECTED' ? { playerId: 'p4' } : {}), lobby }));
     expect(result.current.state).toMatchObject({ connection: 'connected', identity: { playerId: 'p1', seatId: 1 },
-      stage: 'lobby', players: lobby.players, cards: [], drawnCard: null, discardTop: null, turnPlayerId: null,
+      stage: 'waitingForPlayers', players: lobby.players, cards: [], drawnCard: null, discardTop: null, turnPlayerId: null,
       movement: null, pendingRequest: null, readyPending: false, joinPending: false, awaitingTurn: false, error: null });
     act(() => result.current.actions.toggleReady());
     expect(socket.emissions.at(-1).event).toBe('ready');

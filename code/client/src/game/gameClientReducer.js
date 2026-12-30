@@ -3,7 +3,7 @@ import { acknowledgeCommand, acknowledgeJoin, rejectCommand, timeOutCommand } fr
 import { receiveCambioCalled, startFinalMatchGrace, expireFinalMatchGrace } from './cambioTransitions.js';
 import {
   applyDeal, beginTurn, clearDisconnectedSession, confirmReadiness,
-  receiveDrawnCard, receiveRoundOver, resolveDiscard, resolveSwap, returnToLobby,
+  receiveDrawnCard, receiveRoundOver, resolveDiscard, resolveSwap, returnToWaitingTable,
 } from './gameTransitions.js';
 import { clearedPowerState, activatePower, receivePowerPeek } from './powerTransitions.js';
 import { clearedMatchingState, receiveMatchFlip, receiveMatchResult, receiveCardGiven,
@@ -30,7 +30,7 @@ export function gameClientReducer(state, action) {
     case 'connectionLost':
       return clearDisconnectedSession(state);
     case 'gameAborted':
-      return state.connection === 'connected' ? returnToLobby(state, action.notice.lobby.players) : state;
+      return state.connection === 'connected' ? returnToWaitingTable(state, action.notice.lobby.players) : state;
 
     // Lobby and readiness
     case 'nameEdited':
@@ -44,7 +44,7 @@ export function gameClientReducer(state, action) {
       return state.connection === 'connected' ? { ...state, players: action.players } : state;
     case 'playerDepartureReceived':
       if (state.connection !== 'connected') return state;
-      return state.stage === 'memorization' ? returnToLobby(state, action.players) : { ...state, players: action.players };
+      return state.stage === 'memorization' ? returnToWaitingTable(state, action.players) : { ...state, players: action.players };
     case 'readyRequested':
       return { ...state, readyPending: true, error: null };
     case 'readinessReceived':
