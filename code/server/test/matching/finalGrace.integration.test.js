@@ -19,6 +19,8 @@ test('players can match through 999 ms, then only the outstanding gift can settl
   }
   assert.deepEqual(room.records[4], []);
 
+  await expectMatchError(room, 2, 'attemptMatch', matchTarget(room, 2), 'MATCH_NOT_AVAILABLE');
+  assert.equal(state.players[2].hand.length, 5);
   room.setElapsed(1000);
   await expectMatchError(room, 0, 'attemptMatch', matchTarget(room, 0), 'MATCH_NOT_AVAILABLE');
   room.setElapsed(1001);

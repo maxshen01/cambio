@@ -15,6 +15,7 @@
  * @property {Connection} connection
  * @property {Identity | null} identity
  * @property {PlayerSummary[]} players
+ * @property {number} dealId Last accepted deal on this connection, including cancelled deals.
  * @property {'waitingForPlayers' | 'memorization' | 'active' | 'finalRound' | 'roundOver'} stage
  * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult
  * @property {string | null} turnPlayerId
@@ -49,7 +50,7 @@
  * | { type: 'playersReceived', players: PlayerSummary[] }
  * | { type: 'playerDepartureReceived', players: PlayerSummary[] }
  * | { type: 'gameAborted', notice: import('../../../shared/protocol.js').GameAborted }
- * | { type: 'dealReceived', cards: import('../../../shared/protocol.js').CardView[] }
+ * | { type: 'dealReceived', dealId: number, cards: import('../../../shared/protocol.js').CardView[] }
  * | { type: 'readinessReceived', playerId: string, isReady: boolean }
  * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
  * | { type: 'finalMatchGraceStarted', durationMs: number }
@@ -82,6 +83,7 @@ export function initialGameClientState(connected) {
     identity: null,
     players: [],
     stage: 'waitingForPlayers',
+    dealId: 0,
     completedResult: null,
     cards: [],
     turnPlayerId: null,

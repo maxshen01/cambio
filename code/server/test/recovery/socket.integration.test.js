@@ -84,7 +84,7 @@ for (const fault of ['deal', 'memorizationReady', 'memorizationDisconnect']) {
     const logs = t.mock.method(console, 'error', () => {});
     const disconnected = [...clients, outsider].map(client => nextEvent(client, 'disconnect'));
     if (fault === 'memorizationDisconnect') clients[1].disconnect();
-    else clients[fault === 'deal' ? 3 : 0].emit('ready', {}, () => assert.fail('Unexpected acknowledgement during recovery'));
+    else clients[fault === 'deal' ? 3 : 0].emit('ready', fault === 'deal' ? {} : { dealId: room.dealId }, () => assert.fail('Unexpected acknowledgement during recovery'));
     await Promise.all(disconnected);
     assert.deepEqual(gameState, createGameState());
     assert.deepEqual(unwanted, []);

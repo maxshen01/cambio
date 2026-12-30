@@ -117,12 +117,12 @@ export async function dealtHarness(t, options = {}) {
   for (const client of clients.slice(0, 3)) await confirmReady(client, clients);
   const deals = clients.map(client => nextEvent(client, 'dealComplete'));
   await confirmReady(clients[3], clients, 'dealComplete');
-  await Promise.all(deals);
-  return { ...room, clients };
+  const [deal] = await Promise.all(deals);
+  return { ...room, clients, dealId: deal.dealId };
 }
 
 // Subscribes before emitting so fast broadcasts cannot be missed.
-export async function confirmReady(sender, recipients, following) {
+export async function confirmReady(sender, recipients, following, payload = {}) {
   const events = recipients.map(client => nextEvent(client, 'playerReady'));
   const seen = [];
   const record = event => {
@@ -131,7 +131,7 @@ export async function confirmReady(sender, recipients, following) {
   sender.onAny(record);
   try {
     const result = await new Promise((resolve, reject) => {
-      sender.timeout(1500).emit('ready', {}, (error, ack) => {
+      sender.timeout(1500).emit('ready', payload, (error, ack) => {
         if (error) return reject(error);
         seen.push('ack');
         resolve(ack);

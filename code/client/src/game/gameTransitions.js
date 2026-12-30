@@ -25,14 +25,17 @@ function hideHandCard({ playerId, handSlotId }) {
 /** Copy the server-projected opening view; authorization belongs to the server.
  * @param {GameClientState} state
  * @param {CardView[]} cards
+ * @param {number} dealId
  * @returns {GameClientState}
  */
-export function applyDeal(state, cards) {
+export function applyDeal(state, cards, dealId) {
+  if (!Number.isSafeInteger(dealId) || dealId <= state.dealId) return state;
   if (state.connection !== 'connected' || !state.identity || state.players.length !== 4
     || !state.players.some(player => player.playerId === state.identity?.playerId)) return state;
   return {
     ...state,
     stage: 'memorization',
+    dealId,
     completedResult: null,
     cambioCalledBy: null,
     awaitingExposedTop: false,

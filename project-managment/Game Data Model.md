@@ -59,7 +59,9 @@ The exact `Power`, `Rank`, and `Suit` unions are declared in [server game types]
 - `cambioCalledBy` references the caller immediately; it can be non-null while phase remains `active` during that player's unfinished turn.
 - `finalMatchGraceMs` is the configured room duration in milliseconds (default 1000). It survives deals and resets.
 - `finalMatchGraceDeadline` is the server-clock deadline in milliseconds, otherwise null. Retain it after expiry while an accepted gift settles; clear it on scoring/reset.
-- `winners` stores final winner IDs in seat order, otherwise empty. Per-player totals remain in `Player.score`.
+- `winners` stores final winner IDs in seat order, otherwise empty. These IDs may refer to players who have since left.
+- `completedResult` is a frozen copy of the four original participants, their hands, scores, caller and winners. Look up past standings here. Use `players` for current occupants, seats and ready marks. A new occupant starts with zero points and an empty hand.
+- The socket server numbers deals in increasing order independently of round resets. Each client tracks the latest accepted `dealId` on its connection, including cancelled deals, so an old message cannot reveal opening cards again.
 
 ## Notes
 

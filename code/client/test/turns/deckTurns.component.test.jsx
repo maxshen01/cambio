@@ -13,7 +13,7 @@ const cards = players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({ player
 function activate(socket, openingCards = cards) {
   socket.receive('playerJoined', { players });
   socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
-  socket.receive('dealComplete', { cards: openingCards });
+  socket.receive('dealComplete', { dealId: 1, cards: openingCards });
   socket.receive('turnChanged', { playerId: 'p1' });
 }
 function hook() {
@@ -132,7 +132,7 @@ it.each(['turn', 'deal', 'waitingForPlayers', 'loss'])('clears source and stale 
   act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
   act(() => {
     if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else if (boundary === 'waitingForPlayers') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
     else socket.disconnect();
   });

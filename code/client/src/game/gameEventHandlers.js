@@ -128,9 +128,11 @@ function onAbort(sub, notice) {
 function onDeal(sub, deal) {
   const { guard } = sub;
   if (!isCurrent(sub)) return;
+  const previous = guard.state;
+  sub.dispatch({ type: 'dealReceived', dealId: deal.dealId, cards: deal.cards });
+  if (previous === guard.state) return;
   clearMatchTimers(sub);
   if (!guard.state.readyPending) cancelAcknowledgement(guard);
-  sub.dispatch({ type: 'dealReceived', cards: deal.cards });
   logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
 }
 

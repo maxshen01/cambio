@@ -144,7 +144,9 @@ it('settles a final gift after expiry and rejects a late attempt privately', asy
     }, { timeout: 3500 });
     expect(gameState.pendingMatch).toBeNull();
     expect(gameState.phase).toBe('roundOver');
-    expect(gameState.winners.length).toBeGreaterThan(0);
+    // Seat 1 gives an ace, seat 2 loses its five and receives two aces, seat 3 draws a six.
+    expect(gameState.completedResult.scores.map(({ score }) => score)).toEqual([9, 23, 34, 5]);
+    expect(gameState.winners).toEqual([gameState.players[3].id]);
   } finally {
     await close();
   }

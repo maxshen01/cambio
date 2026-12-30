@@ -50,7 +50,7 @@ export function gameClientReducer(state, action) {
     case 'readinessReceived':
       return confirmReadiness(state, action.playerId, action.isReady);
     case 'dealReceived':
-      return applyDeal(state, action.cards);
+      return applyDeal(state, action.cards, action.dealId);
 
     // Command lifecycle
     case 'gameplayRequested':

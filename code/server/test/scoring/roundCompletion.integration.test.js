@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { timedFinalRoom, matchTarget, sendMatchAction, expectMatchError, expectPublic } from '../helpers/matchRoom.js';
 import { join } from '../helpers/room.js';
-import { nextEvent, recordEvents } from '../helpers/socket.js';
+import { accepted, rejectedCommand, nextEvent, recordEvents } from '../helpers/socket.js';
 
 test('idle expiry publishes the same complete result once to the four participants only', async t => {
   const room = await timedFinalRoom(t);
@@ -182,4 +182,32 @@ test('the last departure clears results and allows a fresh group to join', async
     const { ack } = await join(await room.connect(), 'Player ' + seat);
     assert.equal(ack.seatId, seat);
   }
+});
+
+test('a repeated rematch request cannot confirm opening cards or restart a finished timer', async t => {
+  const room = await timedFinalRoom(t);
+  const { clients, gameState, timers } = room;
+  room.setElapsed(2750);
+  timers[0].callback();
+  await room.drain();
+  room.clear();
+  for (const client of clients) await accepted(client, 'ready', {});
+  await room.drain();
+  assert.equal(gameState.phase, 'memorization');
+  await rejectedCommand(clients[3], 'ready', {}, 'READY_NOT_AVAILABLE');
+  timers[0].callback();
+  await room.drain();
+  for (const [index, record] of room.records.slice(0, 4).entries()) {
+    assert.deepEqual(record.map(item => item.event), [...Array(4).fill('playerReady'), 'dealComplete']);
+    const deal = record.at(-1).payload;
+    assert.equal(deal.cards.length, 16);
+    assert.deepEqual(deal.cards.filter(card => 'cardId' in card).map(card => [card.playerId, card.handSlotId]),
+      [[clients[index].id, 2], [clients[index].id, 4]]);
+  }
+  assert.deepEqual(room.records[4], []);
+  const { dealId } = room.records[0].at(-1).payload;
+  for (const client of clients.slice(0, 3)) await accepted(client, 'ready', { dealId });
+  assert.equal(gameState.turn, null);
+  await accepted(clients[3], 'ready', { dealId });
+  assert.equal(gameState.phase, 'active');
 });

@@ -4,7 +4,7 @@ This document owns layout, controls, feedback, animations, accessibility, and sc
 
 [Start Screen.png](Start%20Screen.png), [Playing Screen.png](Playing%20Screen.png), and [User Power Screen.png](User%20Power%20Screen.png) are illustrative sketches. Written layout rules below supersede any player-specific drawn-card positions in those images. Blue circles represent players, filled red rectangles stand for card graphics, purple represents the deck, and yellow the discard pile.
 
-These are the intended screens for the complete one-round game. See the [implementation summary](../../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage.
+These are the intended screens for successive games at one table. See the [implementation summary](../../IMPLEMENTATION.md) for current implementation capabilities, limitations, and coverage.
 
 ## Lobby
 
@@ -23,7 +23,7 @@ These are the intended screens for the complete one-round game. See the [impleme
 - A red cross beside a seated player means they are not ready. A green tick means they are ready. Use `LobbyView` from `playerJoined` and `playerDisconnected`, plus `playerReady` and `playerUnready`, to update these marks. Do not infer another player's readiness from their local button state.
 - In the undealt lobby, enable **Ready Up** for a joined player who has not yet readied, even if fewer than four players have joined. Clicking it sends `ready` once. After `playerReady`, show **Unready** and allow the player to send `unready` while fewer than four players are ready. Disable the button during either request and while all four are ready. Update marks only from server events. If the server rejects either request, show the acknowledgement error and restore the button only if the player is still eligible.
 - When a player leaves before the deal, clear that seat and its mark while preserving the remaining players' ready marks supplied by the server. If a deal is cancelled during memorization or a match is aborted, return to this lobby view using the supplied lobby state and readiness marks.
-- After the fourth lobby `playerReady`, `dealComplete` moves everyone to the [memorization screen](#memorization) to memorize their opening cards. That screen reuses **Ready Up** for the separate memorization confirmation.
+- After the fourth initial or rematch `playerReady`, `dealComplete` moves everyone to the [memorization screen](#memorization) to memorize their opening cards. That screen reuses **Ready Up** for the separate memorization confirmation.
 
 ## Memorization
 
@@ -73,8 +73,9 @@ Opening-card visibility and readiness eligibility follow [setup and memorization
 ## Results
 
 - Hide the green match-results popup before the round ends. Lobby readiness is shown by the ticks and crosses beside the seats; no scores are available in the lobby.
-- At `roundOver`, open the green match-results popup using the final `GameStateView.winners` and `scores` to show the winner or joint winners and every player's final score. After the reveal, show **Ready Up** and a live count below the standings. Use the same confirmation and request locking as the initial deal. Show ticks or crosses beside connected players at their seats and label departed players as disconnected. Keep results and hands visible until `dealComplete` restores the deck and opens memorization.
-- A later `playerDisconnected` updates that seat's connection indicator without clearing the final results. Do not replace the result with a new lobby.
+- At `roundOver`, clear the piles and gameplay controls. Flip every occupied slot in place over 600 ms once artwork or text fallbacks are ready. Leave gaps unchanged and pause for 500 ms. Skip both delays for reduced motion.
+- Show the persistent green results panel in the centre with a separate hand for each winner. Announce joint winners, label empty hands, identify the caller and local player, and rank by score then card count. Equal results share a place in seat order. Keep all original hands visible around the panel. There is no dismiss or return control. After the reveal, show **Ready Up** and a live count below the standings. Use the same confirmation and request locking as the initial deal. Show ticks or crosses beside connected players at their seats and label departed players as disconnected. Keep results and hands visible until `dealComplete` restores the deck and opens memorization.
+- Keep the departed player's name, cards and score. Label a replacement separately at the same seat with their own ready mark. A replacement sees only the waiting table. Both screens show the same count of connected, ready players.
 
 Scoring, tie breaks, and rematches follow [Cambio and scoring](../Game%20Rules.md#cambio-final-grace-and-scoring); final payloads and ordering follow [roundOver](../Events%20Contract.md#roundover) and [gameOver](../Events%20Contract.md#gameover). The sketch's green central box is this results popup, never a lobby score panel.
 

@@ -25,7 +25,7 @@ it('holds Ready through the deal and first turn until its own callback', () => {
     socket.emissions[0].ack(identity);
     result.current.actions.toggleReady();
     socket.receive('playerReady', { playerId: 'p1' });
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     result.current.actions.toggleReady();
   });
   expect(socket.emissions).toHaveLength(2);
@@ -49,7 +49,7 @@ it('protects a same-render draw retry from the previous callback and overlapping
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack(identity);
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     socket.receive('turnChanged', { playerId: 'p1' });
     actions.drawFromDeck();
     const first = socket.emissions[1];
@@ -109,7 +109,7 @@ it('a private draw event cannot prevent timeout or enable a second command', () 
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack(identity);
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     socket.receive('turnChanged', { playerId: 'p1' });
     actions.drawFromDeck();
     socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null });

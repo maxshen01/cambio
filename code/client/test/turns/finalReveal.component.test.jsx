@@ -35,7 +35,7 @@ async function finalBoard() {
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.receive('cambioCalled', { playerId: 'p1' });
     socket.receive('turnChanged', { playerId: 'p4' });
@@ -102,7 +102,7 @@ it('replaces pending match faces, keeps slots in place and ignores late gameplay
   expect(slots[0]).toBeEmptyDOMElement();
   expect(slots[2].querySelector('img')).toHaveAttribute('src', CARD_IMAGES[1]);
   expect(within(panel).getByRole('button', { name: 'Ready Up' })).toBeEnabled();
-  act(() => socket.receive('dealComplete', { cards }));
+  act(() => socket.receive('dealComplete', { dealId: 2, cards }));
   expect(panel).not.toBeInTheDocument();
   expect(screen.getByAltText('Deck')).toBeVisible();
 });
@@ -192,7 +192,7 @@ for (const action of ['disconnect', 'deal', 'unmount']) {
     expect(container.querySelector('.final-flip')).toBeInTheDocument();
     act(() => {
       if (action === 'disconnect') socket.disconnect();
-      else if (action === 'deal') socket.receive('dealComplete', { cards });
+      else if (action === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
       else unmount();
     });
     expect(container.querySelector('[data-reveal], .final-flip')).toBeNull();
@@ -232,7 +232,37 @@ it('keeps results through four ready notices and locks each button until its rep
   expect(screen.getByRole('table').textContent).toBe(standings);
   expect(screen.getAllByAltText(/face up/)).toHaveLength(3);
   expect(screen.queryByAltText('Deck')).toBeNull();
-  act(() => socket.receive('dealComplete', { cards }));
+  act(() => socket.receive('dealComplete', { dealId: 2, cards }));
   expect(panel).not.toBeInTheDocument();
   expect(screen.getByAltText('Deck')).toBeVisible();
+});
+
+it('a delayed rematch reply cannot unlock the next confirmation or replay a deal', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const { socket } = await finalBoard();
+  act(() => socket.receive('roundOver', result));
+  fireEvent.click(screen.getByRole('button', { name: 'Ready Up' }));
+  const rematch = socket.emissions.at(-1);
+  const deal = { dealId: 2, cards: cards.map(card => (
+    card.playerId === 'p1' && [2, 4].includes(card.handSlotId)
+      ? { ...card, cardId: card.handSlotId, faceUp: true } : card
+  )) };
+  act(() => {
+    socket.receive('playerReady', { playerId: 'p1' });
+    socket.receive('dealComplete', deal);
+  });
+  const memorize = screen.getByRole('button', { name: 'Ready Up' });
+  expect(memorize).toBeDisabled();
+  expect(screen.getAllByAltText(/face up/)).toHaveLength(2);
+  act(() => rematch.ack({ ok: true }));
+  fireEvent.click(memorize);
+  expect(socket.emissions.at(-1).payload).toEqual({ dealId: 2 });
+  act(() => {
+    rematch.ack({ ok: true });
+    socket.receive('playerReady', { playerId: 'p1' });
+    socket.accept();
+    socket.receive('dealComplete', deal);
+  });
+  expect(memorize).toBeDisabled();
+  expect(screen.queryAllByAltText(/face up/)).toHaveLength(0);
 });

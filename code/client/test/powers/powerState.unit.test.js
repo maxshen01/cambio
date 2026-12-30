@@ -68,7 +68,7 @@ it.each(['abort', 'disconnect', 'deal', 'turn'])('erases the private buffer afte
   const actions = {
     abort: { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } },
     disconnect: { type: 'connectionLost' },
-    deal: { type: 'dealReceived', cards },
+    deal: { type: 'dealReceived', dealId: 1, cards },
     turn: { type: 'turnChanged', playerId: 'p2' },
   };
   const reset = reduce(afterPeek, actions[boundary]);
@@ -215,7 +215,7 @@ it.each(simplePeeks)('peek at $targetId retains only authorized faces through re
 it.each([
   { type: 'discardPileReceived' },
   { type: 'turnChanged', playerId: 'p2' },
-  { type: 'dealReceived', cards },
+  { type: 'dealReceived', dealId: 1, cards },
   { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } },
   { type: 'connectionLost' },
 ])('clears simple peeks and ignores stale events after $type', boundary => {

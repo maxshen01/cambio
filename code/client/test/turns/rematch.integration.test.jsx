@@ -47,6 +47,13 @@ it('readies, withdraws and plays again twice with separate private deals and mem
         const visible = deals[index].at(-1).cards.filter(card => 'cardId' in card);
         expect(visible.map(card => [card.playerId, card.handSlotId])).toEqual([[ids[index], 2], [ids[index], 4]]);
       }
+      if (round === 2) {
+        const [first, second] = deals[0];
+        expect(second.dealId).toBeGreaterThan(first.dealId);
+        const stale = await sockets[0].timeout(1500).emitWithAck('ready', { dealId: first.dealId });
+        expect(stale).toMatchObject({ ok: false, error: { code: 'READY_NOT_AVAILABLE' } });
+        expect(query(0).getAllByAltText(/face up/)).toHaveLength(2);
+      }
       expect(gameState.finalMatchGraceMs).toBe(150);
       expect(sockets.map(socket => socket.id)).toEqual(ids);
       for (const index of [0, 1, 2]) fireEvent.click(button(index, 'Ready Up'));
@@ -111,3 +118,23 @@ it('keeps original hands on three boards while a new occupant readies from the w
     await game.close();
   }
 }, 20000);
+
+it('IT-10 shows two negative joint winners, jokers and the losing seats in the right order', async () => {
+  const game = await connectedGame({
+    hands: [[25, 38, 53, 54], [26, 39, 1, 1], [25, 38, 53, 54], [7, 8, 9, 10]],
+    draws: [3, 4, 5, 6], finalMatchGraceMs: 150,
+  });
+  try {
+    await finishGame(game);
+    for (const index of game.views.keys()) {
+      const board = game.query(index);
+      expect(board.getByRole('heading', { name: 'Player 1 and Player 3 share the win!' })).toBeVisible();
+      const standings = board.getAllByRole('row').slice(1);
+      expect(standings.map(row => row.cells[3].textContent)).toEqual(['-4', '-4', '0', '34']);
+      expect(standings.map(row => row.cells[0].textContent)).toEqual(['1', '1', '3', '4']);
+      expect(board.getAllByRole('figure')).toHaveLength(2);
+    }
+  } finally {
+    await game.close();
+  }
+}, 15000);

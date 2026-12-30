@@ -6,7 +6,7 @@ This page describes what four players can do today. The [Game Rules](project-man
 
 Players join one room with unique, normalized display names. They can ready or unready before the room fills. Four connected, ready players trigger a deal from two shuffled decks including jokers. Each player receives four cards and sees only their own bottom two faces.
 
-Ready marks reset for memorization. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/setup.js) tracks the waiting table, memorization and active play as separate phases.
+Ready marks reset for memorization. The client echoes the current deal number when confirming. Repeated or older deals cannot reopen hidden cards, and a request for a rematch cannot count as a memorization confirmation. Each accepted confirmation hides that player's opening faces. A rejected confirmation leaves them visible. The fourth confirmation starts clockwise play from a random seat. The [server](code/server/src/game/setup.js) tracks the waiting table, memorization and active play as separate phases.
 
 ## Ordinary turns and discard handling
 
@@ -88,7 +88,7 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 
 | Scenario | Representative tests |
 | --- | --- |
-| IT-01 — Join through first turn | [Four clients](code/client/test/lobby/lobby.integration.test.jsx), [private deal and readiness](code/server/test/setup/setup.integration.test.js) |
+| IT-01 — Join through first turn | [Four clients](code/client/test/lobby/lobby.integration.test.jsx), [private deal and confirmation validation](code/server/test/setup/setup.integration.test.js) |
 | IT-02, IT-03, IT-03a — Draws and replacements | [Connected turns](code/client/test/turns/deckTurns.integration.test.jsx), [discard pickup and refill](code/server/test/turns/discardTurns.unit.test.js), [four self-matches and empty-hand pickup](code/client/test/matching/matchTurns.integration.test.jsx) |
 | IT-04, IT-05 and Jack — Powers | [Draw and activation](code/server/test/powers/powerOffer.integration.test.js), [private peeks](code/client/test/powers/opponentPeek.integration.test.jsx), [blind swaps](code/client/test/powers/blindSwap.integration.test.jsx), [queen and king sockets](code/server/test/powers/peekSwap.integration.test.js), [queen and king peeks, delayed acknowledgements and fresh swaps](code/client/test/powers/peekSwap.integration.test.jsx) |
 | IT-06 through IT-09 — Matching and settlement | [Socket outcomes](code/server/test/matching/matching.integration.test.js), [gifts and penalties](code/server/test/matching/matchSettlement.unit.test.js), [immediate and delayed wins through gift settlement](code/client/test/matching/delayedResult.integration.test.jsx), [competing matches and rejection recovery](code/client/test/matching/matchTurns.integration.test.jsx) |
@@ -101,7 +101,7 @@ Representative checks for [Test Scenarios](project-managment/Test%20Scenarios.md
 | IT-10, IT-11 — Automatic completion | [Deadline, gift ordering, participant-only results, stale callbacks and fault recovery](code/server/test/scoring/roundCompletion.integration.test.js) |
 | IT-10, IT-11 — Final hands | [Four boards with identical final faces](code/client/test/turns/finalRound.integration.test.jsx), [timing, reduced motion, late events and cleanup](code/client/test/turns/finalReveal.component.test.jsx) |
 | IT-10, IT-11 — Scoreboard | [Rankings, joint winners, empty hands and persistent results](code/client/test/turns/finalReveal.component.test.jsx), [artwork failure and retry](code/client/test/cards/artworkLoading.component.test.jsx) |
-| Rematches | [Reversible readiness and reset](code/server/test/setup/rematchReady.unit.test.js), [winner departure and empty room](code/server/test/scoring/roundCompletion.integration.test.js), [successive deals and replacement from the waiting table](code/client/test/turns/rematch.integration.test.jsx) |
+| Rematches | [Reversible readiness and reset](code/server/test/setup/rematchReady.unit.test.js), [winner departure and empty room](code/server/test/scoring/roundCompletion.integration.test.js), [joint winners, successive deals, stale confirmations and replacement from the waiting table](code/client/test/turns/rematch.integration.test.jsx) |
 | IT-12 — Abort and recovery | [Replacement and redeal](code/client/test/recovery/activeRecovery.integration.test.jsx), [server faults](code/server/test/recovery/), [connection loss](code/client/test/recovery/connection.integration.test.jsx), [command timeouts and stale replies](code/client/test/recovery/commandAck.component.test.jsx) |
 | Board and artwork | [Advice](code/client/test/advice/advice.component.test.jsx), [artwork loading](code/client/test/cards/artworkLoading.component.test.jsx), [card assets](code/server/test/cards/artwork.asset.test.js) |
 

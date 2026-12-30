@@ -6,6 +6,7 @@
  * @typedef {({ reason: 'PLAYER_DISCONNECTED', playerId: string } | { reason: 'SERVER_ERROR', playerId?: never }) & { lobby: LobbyView }} GameAborted
  * @typedef {{ displayName: string }} JoinRequest
  * @typedef {{ playerId: string, seatId: SeatId }} PlayerIdentity
+ * @typedef {Record<string, never> | { dealId: number }} ReadyRequest
  * @typedef {{ playerId: string }} ReadyNotice
  * @typedef {{ playerId: string }} TurnChanged
  * @typedef {{ source: 'deck' | 'discard' }} DrawRequest
@@ -22,7 +23,7 @@
  * @typedef {DrawnCardView & { source: 'deck' | 'discard' }} HeldCardView
  * @typedef {(HeldCardView & { availablePower: import('./powerDefinitions.js').Power | null, placedHandSlotId?: never }) |
  *   { playerId: string, source: 'discard', faceUp: true, cardId: number, availablePower: null, placedHandSlotId: HandSlotId }} CardDrawnNotice
- * @typedef {{ cards: CardView[] }} DealComplete
+ * @typedef {{ dealId: number, cards: CardView[] }} DealComplete
  * @typedef {{ playerId: string, score: number, cardCount: number }} PlayerScore
  * @typedef {Object} RoundOverView Final, public variant of GameStateView.
  * @property {'roundOver'} phase
@@ -61,7 +62,7 @@
  * @typedef {{ ok: true, next: 'turnComplete' | 'awaitingSwap' } | CommandRejection} FinishPeekAck
  * @typedef {Object} SetupEvents
  * @property {(payload: JoinRequest, ack: (result: JoinAck) => void) => void} joinRoom
- * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} ready
+ * @property {(payload: ReadyRequest, ack: (result: CommandAck) => void) => void} ready
  * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} unready
  * @typedef {Object} GameplayEvents
  * @property {(payload: Record<string, never>, ack: (result: CommandAck) => void) => void} callCambio

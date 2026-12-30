@@ -100,9 +100,9 @@ test('each turn action rejects a representative invalid request privately withou
 });
 
 test('real setup leads through a deck discard into a discard draw and replacement', async t => {
-  const { clients, gameState } = await dealtHarness(t, { random: () => 0 });
+  const { clients, gameState, dealId } = await dealtHarness(t, { random: () => 0 });
   const starts = clients.map(client => nextEvent(client, 'turnChanged'));
-  for (const client of clients) await confirmReady(client, clients);
+  for (const client of clients) await confirmReady(client, clients, undefined, { dealId });
   await Promise.all(starts);
   const top = gameState.deck.cards.at(-1);
   const draws = clients.map(client => nextEvent(client, 'cardDrawn'));

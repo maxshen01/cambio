@@ -37,7 +37,7 @@ export function offerPower(socket, localId = 'p1', power = 'selfPeek') {
   socket.receive('playerJoined', { players });
   const { seatId } = players.find(player => player.playerId === localId);
   socket.emissions.find(entry => entry.event === 'joinRoom').ack({ ok: true, playerId: localId, seatId });
-  socket.receive('dealComplete', { cards });
+  socket.receive('dealComplete', { dealId: 1, cards });
   socket.receive('turnChanged', { playerId: 'p1' });
   socket.receive('cardDrawn', powerDraw(power, localId));
 }

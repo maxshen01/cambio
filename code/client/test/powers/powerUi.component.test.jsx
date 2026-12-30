@@ -172,7 +172,7 @@ it.each(['abort', 'deal', 'loss'])('clears power controls and temporary faces on
   expect(own().getByRole('img', { name: 'Slot 2, face up' })).toBeVisible();
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else socket.disconnect();
   });
   expect(screen.queryByRole('button', { name: /Finish peek at slot/ })).not.toBeInTheDocument();

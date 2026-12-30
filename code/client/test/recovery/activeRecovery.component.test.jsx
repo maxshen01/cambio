@@ -14,7 +14,7 @@ function activeClient() {
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
-    socket.receive('dealComplete', { cards: players.map(player => ({ playerId: player.playerId, handSlotId: 1, faceUp: false })) });
+    socket.receive('dealComplete', { dealId: 1, cards: players.map(player => ({ playerId: player.playerId, handSlotId: 1, faceUp: false })) });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.receive('cardDrawn', { playerId: 'p1', source: 'deck', faceUp: true, cardId: 6, availablePower: null });
   });
@@ -56,7 +56,7 @@ it('late abort and gameplay events cannot restore a locally lost active session'
   act(() => {
     socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
     socket.receive('playerDisconnected', { players });
-    socket.receive('dealComplete', { cards: [{ playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 7 }] });
+    socket.receive('dealComplete', { dealId: 1, cards: [{ playerId: 'p1', handSlotId: 1, faceUp: true, cardId: 7 }] });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
   });

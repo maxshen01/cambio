@@ -226,7 +226,7 @@ it.each(['abort', 'deal', 'turn', 'loss'])('clears faces and blocks old actions/
   const old = result.current.actions;
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
     else socket.disconnect();
     old.finishPowerPeek(); old.skipPower(); old.choosePowerTargets({ playerId: 'p1', handSlotId: 2 });

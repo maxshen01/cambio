@@ -28,7 +28,7 @@ it('owns its opening view independently of later payload or state mutations', ()
   const before = joinedState();
   const cards = openingView();
   const expected = structuredClone(cards);
-  const next = gameClientReducer(before, { type: 'dealReceived', cards });
+  const next = gameClientReducer(before, { type: 'dealReceived', dealId: 1, cards });
   expect(next.cards).toEqual(expected);
   cards[1].cardId = 7;
   cards.pop();
@@ -42,7 +42,7 @@ it('owns its opening view independently of later payload or state mutations', ()
 
 it('rejects opening deals before membership or a full room is confirmed', () => {
   const joined = joinedState();
-  const action = { type: 'dealReceived', cards: openingView() };
+  const action = { type: 'dealReceived', dealId: 1, cards: openingView() };
   for (const state of [
     initialGameClientState(true),
     { ...joined, identity: null },
@@ -55,7 +55,7 @@ it('rejects opening deals before membership or a full room is confirmed', () => 
 });
 
 it('retains memorization faces through other confirmations and rejection, then removes them on local confirmation', () => {
-  const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
+  const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', dealId: 1, cards: openingView() });
   const requested = gameClientReducer(memorization, { type: 'readyRequested' });
   const otherReady = gameClientReducer(requested, { type: 'readinessReceived', playerId: 'p2', isReady: true });
   expect(otherReady.readyPending).toBe(true);
@@ -72,7 +72,7 @@ it('retains memorization faces through other confirmations and rejection, then r
 });
 
 it('activation removes opening faces even if a local readiness notice was not received', () => {
-  const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
+  const memorization = gameClientReducer(joinedState(), { type: 'dealReceived', dealId: 1, cards: openingView() });
   const active = gameClientReducer(memorization, { type: 'turnChanged', playerId: 'p1' });
   expect(active.stage).toBe('active');
   expect(active.cards).toHaveLength(16);
@@ -88,7 +88,7 @@ function pendingDraw() {
 it.each([
   ['joining', () => gameClientReducer(initialGameClientState(true), { type: 'joinRequested' })],
   ['memorization', () => {
-    const dealt = gameClientReducer(joinedState(), { type: 'dealReceived', cards: openingView() });
+    const dealt = gameClientReducer(joinedState(), { type: 'dealReceived', dealId: 1, cards: openingView() });
     return gameClientReducer(dealt, { type: 'readyRequested' });
   }],
   ['private draw before acknowledgement', pendingDraw],
@@ -109,7 +109,7 @@ it.each([
     { type: 'joinRequested' },
     { type: 'joinAcknowledged', identity: { playerId: 'p1', seatId: 1 } },
     { type: 'playersReceived', players: joinedState().players },
-    { type: 'dealReceived', cards: openingView() },
+    { type: 'dealReceived', dealId: 1, cards: openingView() },
     { type: 'turnChanged', playerId: 'p1' },
   ]) {
     expect(gameClientReducer(lost, action)).toBe(lost);

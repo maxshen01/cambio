@@ -21,6 +21,8 @@ export function createServer({ gameState = createGameState(), random = Math.rand
     const httpServer = createHttpServer();
     /** @type {import('./sockets/types.js').GameServer} */
     const io = new Server(httpServer);
+    // Never reuse a deal number while clients can still have an earlier request in flight.
+    const deals = { current: 0 };
     const boundary = createGameBoundary(io, gameState);
     const completion = createRoundCompletion(io, gameState, boundary, schedule);
     /** @type {import('./sockets/types.js').GameBoundary} */
@@ -33,7 +35,7 @@ export function createServer({ gameState = createGameState(), random = Math.rand
     io.on("connection", (socket) => {
         logSocket("info", socket.id, "connection", "connected");
         registerJoinRoom(io, socket, gameState, run);
-        registerReady(io, socket, gameState, run, random, prepareDeck);
+        registerReady(io, socket, gameState, run, deals, random, prepareDeck);
         registerTurns(io, socket, gameState, run, completion.start, random);
         registerMatching(io, socket, gameState, run, completion.finishIfReady, random);
         registerDisconnect(io, socket, gameState, run);

@@ -42,7 +42,7 @@ it.each(['deal', 'turn'])('clears a partial selection without submitting on %s',
   await user.click(target(1));
   expect(selections()).toHaveLength(1);
   act(() => {
-    if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else socket.receive('turnChanged', { playerId: 'p2' });
   });
   expect(selections()).toHaveLength(0);
