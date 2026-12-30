@@ -12,7 +12,7 @@ async function board() {
   render(<StrictMode><App socket={socket} /></StrictMode>);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => offerPower(socket, 'p1', 'blindSwap'));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));
@@ -42,7 +42,7 @@ it.each(['deal', 'turn'])('clears a partial selection without submitting on %s',
   await user.click(target(1));
   expect(selections()).toHaveLength(1);
   act(() => {
-    if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else socket.receive('turnChanged', { playerId: 'p2' });
   });
   expect(selections()).toHaveLength(0);

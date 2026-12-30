@@ -13,7 +13,7 @@ const cards = players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({ player
 function activate(socket, openingCards = cards) {
   socket.receive('playerJoined', { players });
   socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
-  socket.receive('dealComplete', { cards: openingCards });
+  socket.receive('dealComplete', { dealId: 1, cards: openingCards });
   socket.receive('turnChanged', { playerId: 'p1' });
 }
 function hook() {
@@ -127,13 +127,13 @@ it('honors public opponent faces but strips identity from facedown notices', () 
   expect(result.current.state.drawnCard).toEqual({ playerId: 'p2', source: 'deck', faceUp: false });
 });
 
-it.each(['turn', 'deal', 'lobby', 'loss'])('clears source and stale draw movement on %s', boundary => {
+it.each(['turn', 'deal', 'waitingForPlayers', 'loss'])('clears source and stale draw movement on %s', boundary => {
   const { socket, result } = hook();
   act(() => socket.receive('cardDrawn', { playerId: 'p1', source: 'discard', faceUp: true, cardId: 7, availablePower: null }));
   act(() => {
     if (boundary === 'turn') socket.receive('turnChanged', { playerId: 'p2' });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
-    else if (boundary === 'lobby') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
+    else if (boundary === 'waitingForPlayers') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
     else socket.disconnect();
   });
   expect(result.current.state).toMatchObject({ drawnCard: null, movement: null });
@@ -192,7 +192,7 @@ it('draws into an empty hand without showing a pending card or asking for a swap
   render(<App socket={socket} />);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player 1');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     activate(socket, cards.filter(card => card.playerId !== 'p1'));
     socket.receive('discardPileUpdated', { top: { cardId: 7 } });
@@ -220,7 +220,7 @@ it('draws from discard with the keyboard, reports rejection without changing the
   render(<App socket={socket} />);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player 1');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => activate(socket));
   await screen.findByRole('button', { name: 'Draw from deck' });
   expect(screen.queryByRole('button', { name: 'Draw from discard' })).not.toBeInTheDocument();
@@ -263,7 +263,7 @@ it('offers clickable deck/discard/own-slot controls with private shared cards an
     render(<App socket={socket} />);
     const user = userEvent.setup();
     await user.type(screen.getByRole('textbox'), 'Player 1');
-    await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+    await user.click(screen.getByRole('button', { name: 'Join table' }));
     act(() => activate(socket));
     const deck = await screen.findByRole('button', { name: 'Draw from deck' });
     expect(deck).toBeEnabled();

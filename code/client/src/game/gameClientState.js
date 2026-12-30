@@ -15,7 +15,9 @@
  * @property {Connection} connection
  * @property {Identity | null} identity
  * @property {PlayerSummary[]} players
- * @property {'lobby' | 'memorization' | 'active' | 'finalRound'} stage
+ * @property {number} dealId Last accepted deal on this connection, including cancelled deals.
+ * @property {'waitingForPlayers' | 'memorization' | 'active' | 'finalRound' | 'roundOver'} stage
+ * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult
  * @property {string | null} turnPlayerId
  * @property {string | null} cambioCalledBy
  * @property {import('../../../shared/protocol.js').HeldCardView | null} drawnCard
@@ -48,11 +50,12 @@
  * | { type: 'playersReceived', players: PlayerSummary[] }
  * | { type: 'playerDepartureReceived', players: PlayerSummary[] }
  * | { type: 'gameAborted', notice: import('../../../shared/protocol.js').GameAborted }
- * | { type: 'dealReceived', cards: import('../../../shared/protocol.js').CardView[] }
+ * | { type: 'dealReceived', dealId: number, cards: import('../../../shared/protocol.js').CardView[] }
  * | { type: 'readinessReceived', playerId: string, isReady: boolean }
  * | { type: 'turnChanged' | 'cambioCalled', playerId: string }
  * | { type: 'finalMatchGraceStarted', durationMs: number }
  * | { type: 'finalMatchGraceExpired' }
+ * | { type: 'roundOver', result: import('../../../shared/protocol.js').RoundOverView }
  * | { type: 'drawnCardReceived', card: import('../../../shared/protocol.js').CardDrawnNotice }
  * | { type: 'discardPileReceived', top: import('../../../shared/protocol.js').DiscardView | null }
  * | { type: 'cardSwapReceived', notice: import('../../../shared/protocol.js').CardSwapNotice }
@@ -79,7 +82,9 @@ export function initialGameClientState(connected) {
     connection: connected ? 'connected' : 'connecting',
     identity: null,
     players: [],
-    stage: 'lobby',
+    stage: 'waitingForPlayers',
+    dealId: 0,
+    completedResult: null,
     cards: [],
     turnPlayerId: null,
     cambioCalledBy: null,

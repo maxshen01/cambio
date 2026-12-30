@@ -91,7 +91,7 @@ because the server may already have applied the command.
 
 #### User Interface — [App.jsx](client/src/App.jsx) · `App()`
 
-Chooses the join dialog, lobby or board. The screen receives the data to display,
+Chooses the join dialog, waiting table or board. The screen receives the data to display,
 the permissions to enable controls and the functions those controls should run.
 
 ```jsx
@@ -184,7 +184,7 @@ broadcasts the change, checks for a phase change and sends any resulting events 
 #### Game Logic — [setup.js](server/src/game/setup.js) · `readyPlayer()` and `dealIfReady()`
 
 Checks the seat and phase, marks the player ready and deals only when all four
-players in the lobby are ready. The server enforces these rules independently of the UI.
+connected players are ready at the waiting table or after scoring. The server enforces these rules independently of the UI.
 
 #### Game State — [state.js](server/src/game/state.js) · `createGameState()`
 

@@ -2,7 +2,7 @@
 import { StrictMode } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { initialGameClientState } from '../../src/game/gameClientState.js';
 import { selectGameClient } from '../../src/game/gameSelectors.js';
 import { GameBoard } from '../../src/board/GameBoard.jsx';
@@ -17,6 +17,7 @@ vi.mock('../../src/cards/cardArtwork.js', () => ({
 
 let loaded;
 let requests;
+afterEach(() => vi.unstubAllGlobals());
 const players = [1, 2, 3, 4].map(seatId => ({
   playerId: `p${seatId}`, seatId, displayName: `Player ${seatId}`, connected: true, isReady: false,
 }));
@@ -53,6 +54,35 @@ async function finish(...urls) {
   });
 }
 
+it('keeps results and readable winning cards through failed artwork and retry', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const user = userEvent.setup();
+  const faces = players.map(({ playerId, seatId }) => ({ playerId, handSlotId: 1, faceUp: true, cardId: seatId }));
+  const completedResult = {
+    players: players.map((summary, index) => ({ summary, hand: [faces[index]] })),
+    scores: players.map(({ playerId, seatId }) => ({ playerId, cardCount: 1, score: seatId })),
+    winners: ['p1'], cambioCalledBy: 'p4',
+  };
+  render(<GameBoard {...props(1, { stage: 'roundOver', cards: faces, completedResult })} />);
+  await finish(CARD_BACK_IMAGE, CARD_IMAGES[2], CARD_IMAGES[3], CARD_IMAGES[4]);
+  await act(async () => requests.get(CARD_IMAGES[1]).reject(new Error('offline')));
+  const panel = screen.getByRole('region', { name: 'Game results' });
+  expect(panel).toHaveTextContent('Player 1 wins!');
+  expect(panel).toHaveTextContent('ace of clubs');
+  expect(screen.getByRole('img', { name: 'Slot 1, face up, ace of clubs' })).toBeVisible();
+  requests.delete(CARD_IMAGES[1]);
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Retry card images' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(panel).toBeVisible();
+  await finish(CARD_IMAGES[1]);
+  expect(screen.getByRole('region', { name: 'Game results' })).toBe(panel);
+  expect(screen.getByAltText('ace of clubs')).toHaveAttribute('src', CARD_IMAGES[1]);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await user.tab();
+  expect(panel).toHaveFocus();
+});
+
 it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baseline hands visible while peek artwork loads, fails, and retries', async power => {
   const user = userEvent.setup();
   const active = {
@@ -86,7 +116,7 @@ it.each(['selfPeek', 'opponentPeek'])('%s keeps the shared held card and baselin
 
 it('begins preloading the public artwork while the join dialog is displayed', () => {
   render(<App socket={new FakeSocket()} />);
-  expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Join the table' })).toBeInTheDocument();
   expect(preloadCardArtwork).toHaveBeenCalledTimes(1);
 });
 

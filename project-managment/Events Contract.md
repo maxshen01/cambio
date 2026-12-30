@@ -51,7 +51,7 @@ type FinishPeekAck =
 ```
 
 - Emit authoritative game events in their specified order before acknowledging success. Events update shared state and recipient views. The join acknowledgement supplies the local identity. Never broadcast an extra confirmation.
-- For `ready`, `unready`, `discardDrawnCard`, `usePower`, `skipPower` and `finishPowerPeek`, validate the empty object payload before applying game rules. Any other payload returns `INVALID_GAMEPLAY_PAYLOAD`.
+- For `unready`, `discardDrawnCard`, `usePower`, `skipPower` and `finishPowerPeek`, validate the empty object payload before applying game rules. Any other payload returns `INVALID_GAMEPLAY_PAYLOAD`.
 - A validation rejection leaves state unchanged. Return the applicable code from Conventions and a readable message without sending a duplicate `error` event. Acknowledgements contain no card data.
 - Correlate replies with the originating request and socket session. Ignore duplicate and stale replies. After ten seconds without a reply, treat the outcome as unknown, disconnect and require a reload without retrying.
 - An accepted match attempt succeeds even when the guess is wrong. If an action aborts the game, follow the recovery flow and never acknowledge ordinary success.
@@ -177,7 +177,7 @@ This is an object because all event payloads are JSON objects. It contains no ca
   giftPrompt: { recipientPlayerId: string } | null,
   matchingAllowed: bool,
   finalMatchGraceActive: bool,
-  phase: "lobby" | "memorization" | "active" | "finalRound" | "roundOver" | "gameAborted",
+  phase: "waitingForPlayers" | "memorization" | "active" | "finalRound" | "roundOver" | "gameAborted",
   cambioCalledBy: string | null,
   winners: string[],
   scores: Array<{ playerId: string, score: int, cardCount: int }> | null
@@ -188,7 +188,7 @@ The snapshot's single `drawnCard` populates the shared area below the piles; `nu
 
 This is a **baseline snapshot** for future resynchronization, including setup; `gameState` has no MVP trigger. Apply these recipient-projection rules:
 
-- Before dealing, hands are empty and `summary.isReady` represents lobby readiness. During memorization, only the recipient's own bottom two faces are visible, and only while their `summary.isReady` is false.
+- Before the initial deal, hands are empty and `summary.isReady` represents lobby readiness. During memorization, only the recipient's own bottom two faces are visible, and only while their `summary.isReady` is false.
 - During play, hand views are facedown even during a local match flip or power peek. Snapshots replace temporary reveals with this baseline, without replaying peeked faces.
 - `turnStep` reports the underlying turn stage. `powerPrompt` is private to the drawer. The client displays `awaitingChoice` for an unactivated offer while server `pendingPower` remains null. During resolution the prompt follows the server stage. Its stage restores use/skip, target selection/skip, peek completion, or swap/skip without replaying temporary faces. Other recipients receive null.
 - `matchingAllowed` is recipient-specific: it requires a discard top, a live matching phase/deadline, and an unused attempt for that recipient since the most recent discard. It is false while the recipient holds a drawn card, throughout `"resolvingPower"`, after the final deadline, or when that recipient is in the server-only `matchAttemptedBy` collection. It may be true during `"awaitingGift"` only for recipients with an unused attempt; the winning matcher has already consumed theirs. Snapshots restore this eligibility without resetting allowances. `matchStage` is non-null only while a gift is pending; only that winning matcher receives a non-null `giftPrompt` identifying the recipient. Neither prompt repeats card faces.
@@ -270,11 +270,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | Player submits the name form while connected to the server. |
 | Payload | `{ displayName: string }` |
-| Preconditions | A seat is vacant, `phase === "lobby"`, and no cards are dealt. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
+| Preconditions | A seat is vacant at an undealt waiting table or during `roundOver` with a saved result. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
 | Server effects | Validate and store the normalized display name. Trim surrounding whitespace, collapse repeated ordinary spaces, and normalize to Unicode NFC. Accept 1–20 Unicode code points: the first must be a letter or number; the rest may be letters, combining marks, numbers, ordinary spaces, apostrophes (`'` and `’`), hyphens, or periods. Reject control characters, emoji, and other symbols. Names must be unique among seated players after normalization and case-insensitive comparison; a departed player's name is available again. Create a new `Player` with `connected: true` and `isReady: false`, assign the first vacant `seatId` from `1`–`4`, and insert them into `GameState.players` in seat order. Existing players keep their seats and ready marks. A disconnected player who returns joins as a new player. |
-| Resulting events | Broadcast `playerJoined` (Server to All), including to the joining socket, with the updated `LobbyView` derived from `GameState.players`. This gives the new player the existing seats and ready marks without sending `GameState` or `GameStateView`. Filling the fourth seat does not deal cards; all four seated players must be ready. |
+| Resulting events | Broadcast `playerJoined` (Server to All), including to the joining socket, with the updated `LobbyView` derived from `GameState.players`. New players receive only current seats and ready marks. Never replay `roundOver` or `gameOver` on join. Participants already viewing results keep the original identities and hands. Filling the fourth seat does not deal cards; all four seated players must be ready. |
 | Ack | Required `JoinAck` after `playerJoined`. Only the joining socket receives the identity acknowledgement. |
-| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` if the phase is not `"lobby"` or any hand is dealt; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives a private rejection acknowledgement and causes no lobby broadcast. |
+| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` unless the table is waiting for an initial deal or a rematch; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives a private rejection acknowledgement and causes no lobby broadcast. |
 
 ### `playerJoined`
 
@@ -295,9 +295,9 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A seated player's socket disconnects, including a server-forced disconnect when a card addition would exceed eight cards. |
-| Payload | `LobbyView` in seat order after the disconnect. Before play, the departed player is absent; during play or after `roundOver`, their summary has `connected: false` until the match is reset. |
+| Payload | `LobbyView` in seat order after the disconnect. Before play and after scoring, the departed player is absent. During live play, their summary has `connected: false` until the match is reset. |
 | Preconditions | The socket belongs to a seated player. |
-| Server effects | In an undealt lobby, free the seat and preserve the remaining players' `isReady` flags. During memorization, free the seat, discard the deal, and reset the remaining players' `isReady` flags. During `active` or `finalRound`, mark the player disconnected so `gameAborted` can reset the match. After `roundOver`, mark them disconnected but preserve the final result. |
+| Server effects | In an undealt lobby, free the seat and preserve the remaining players' `isReady` flags. During memorization, free the seat, discard the deal, and reset the remaining players' `isReady` flags. During `active` or `finalRound`, mark the player disconnected so `gameAborted` can reset the match. After `roundOver`, remove the occupant and their ready mark. Keep other ready marks and the completed result until the next deal or until the room empties. |
 | Resulting events | During play: `gameAborted` (Server to All) follows and supplies the reset lobby. Before play, clients clear any dealt cards, return to the undealt lobby, and use the supplied seats and ready marks. After `roundOver`, clients update connection indicators and preserve the final result. No separate `gameState` event is sent. |
 | Ack | None. |
 | Errors | None. |
@@ -310,7 +310,7 @@ This index links to each event's complete definition; payloads appear only in th
 | Trigger | A player disconnects during a match, or an unrecoverable server error ends a match. |
 | Payload | `{ reason: "PLAYER_DISCONNECTED" \| "SERVER_ERROR", playerId?: string, lobby: LobbyView }`; include `playerId` only for `PLAYER_DISCONNECTED`. The nested lobby is the reset, undealt state. |
 | Preconditions | `phase === "active"` or `phase === "finalRound"`; play has begun. A disconnect during the deal/memorization stage does not trigger this event. |
-| Server effects | Apply the [abort/reset lifecycle](Game%20Rules.md#disconnect-and-abort-lifecycle) and [model reset invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle): clear all round state and readiness, remove disconnected players, preserve connected players and their seats, and return to the `"lobby"` phase. |
+| Server effects | Apply the [abort/reset lifecycle](Game%20Rules.md#disconnect-and-abort-lifecycle) and [model reset invariants](Game%20Data%20Model.md#state-invariants-and-lifecycle): clear all round state and readiness, remove disconnected players, preserve connected players and their seats, and return to the `"waitingForPlayers"` phase. |
 | Resulting events | None. Connected players use the ordinary lobby `ready` flow, whether or not a fourth player must join. Clients replace the game display with `lobby`. |
 | Ack | None. |
 | Errors | None. |
@@ -320,24 +320,24 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | A seated player presses Ready in the undealt lobby or after memorizing their opening cards. |
-| Payload | `{}` |
-| Preconditions | The sender is seated and the phase is `"lobby"` or `"memorization"`. No cards are dealt in the lobby stage; all four opening hands are dealt in the memorization stage. A lobby player may ready before all four seats are filled. |
-| Server effects | Set the sender's `isReady` to `true` once in the current stage. A duplicate request changes nothing. After the fourth lobby `playerReady`, deal, reset all ready marks and enter `"memorization"`. After the fourth memorization `playerReady`, choose a random first player, set `turn` to that player, set `turnStep` to `"awaitingDraw"`, and change `phase` to `"active"`. |
-| Resulting events | For a new ready mark, send `playerReady` (Server to All). The fourth lobby `playerReady` is followed by `dealComplete`; the fourth memorization `playerReady` is followed by `turnChanged`. A duplicate request succeeds without a broadcast. |
+| Trigger | A seated player presses Ready at the waiting table, after scoring or after memorizing their opening cards. |
+| Payload | `{}` to request a deal. During memorization send `{ dealId: number }` using the number from the latest private deal. |
+| Preconditions | The sender is connected and seated. Allow readiness at the undealt waiting table, during memorization with complete hands, or during `roundOver` with a saved result. |
+| Server effects | Set the sender's `isReady` to `true` once in the current stage. A duplicate within the same stage changes nothing. After the fourth initial or rematch `playerReady`, deal, reset all ready marks and enter `"memorization"`. After the fourth memorization `playerReady`, choose a random first player, set `turn` to that player, set `turnStep` to `"awaitingDraw"`, and change `phase` to `"active"`. |
+| Resulting events | For a new ready mark, send `playerReady` (Server to All). The fourth initial or rematch `playerReady` is followed by `dealComplete`; the fourth memorization `playerReady` is followed by `turnChanged`. A duplicate request succeeds without a broadcast. |
 | Ack | Required `CommandAck`. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or dealt memorization stage. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` if disconnected or outside the three eligible stages or if the request targets the wrong stage or deal. Malformed payloads return `INVALID_GAMEPLAY_PAYLOAD`. |
 
 ### `playerReady`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | A valid `ready` request newly marks a player ready in either stage. |
+| Trigger | A valid `ready` request newly marks a player ready in the current stage. |
 | Payload | `PlayerNotice` for the newly ready player. |
 | Preconditions | The named player was not already ready in the current stage. |
 | Server effects | None; `ready` already updated `isReady`. |
-| Resulting events | In the lobby, clients mark that seat ready. During memorization, clients mark that seat ready and the named player's client hides their two card faces. On the fourth ready mark, `dealComplete` or `turnChanged` follows according to the stage. |
+| Resulting events | At the waiting table or during results, clients mark that seat ready. During memorization, clients mark that seat ready and the named player's client hides their two card faces. On the fourth ready mark, `dealComplete` or `turnChanged` follows according to the stage. |
 | Ack | None. |
 | Errors | None. |
 
@@ -346,20 +346,20 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Client to Server) |
-| Trigger | A ready player presses Unready in the undealt lobby before all four players are ready. |
+| Trigger | A ready player presses Unready at the waiting table or during results before all four players are ready. |
 | Payload | `{}` |
-| Preconditions | The sender is seated, `phase === "lobby"`, no cards have been dealt, and fewer than four players are ready. |
+| Preconditions | The sender is connected and seated at the undealt table or in a scored game. Fewer than four players are ready. |
 | Server effects | Set the sender's `isReady` to `false` once. A duplicate request changes nothing. If a player leaves after all four were ready, the remaining ready players may unready again while fewer than four are ready. |
 | Resulting events | For a newly cleared mark, send `playerUnready` (Server to All). A duplicate request succeeds without a broadcast. |
 | Ack | Required `CommandAck`. |
-| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` outside the undealt lobby or while all four players are ready. |
+| Errors | `NOT_IN_ROOM` for an unseated sender; `READY_NOT_AVAILABLE` if disconnected, outside those stages or while all four players are ready. |
 
 ### `playerUnready`
 
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | A valid `unready` request newly clears a lobby ready mark. |
+| Trigger | A valid `unready` request newly clears a ready mark for a deal. |
 | Payload | `PlayerNotice` for the newly unready player. |
 | Preconditions | The named player was ready in the undealt lobby. |
 | Server effects | None; `unready` already updated `isReady`. |
@@ -374,11 +374,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Field | Value |
 | --- | --- |
 | Direction | (Server to All) |
-| Trigger | The fourth seated player becomes ready in an undealt lobby, including after an abort. |
-| Payload | `{ cards: CardView[] }` with all 16 opening hand slots, ordered by `seatId` and then `handSlotId`. Only the recipient's bottom-row slots `2` and `4` have `faceUp: true` and `cardId`; all other cards have `faceUp: false` and omit `cardId`. |
-| Preconditions | Four connected players are seated, each is ready in the undealt lobby, and the fourth `playerReady` has been sent. |
-| Server effects | Deal under [setup rules](Game%20Rules.md#setup-and-memorization). Reset every player's `isReady`, `calledCambio`, and `drawnCardRevealed` to false and `score` to 0. Clear the discard pile and its match status, pending draws, turn/step, power/stage, match, Cambio caller, grace deadline, and winners. Set `phase` to `"memorization"` once all four hands are complete. |
-| Resulting events | Send after the fourth lobby `playerReady`. Clients clear their lobby ready indicators, display the dealt cards, and wait for four new `ready` requests. No separate `gameState` event is sent. Earlier lobby events supplied player identities and seats. |
+| Trigger | The fourth seated player becomes ready at the waiting table or during results. |
+| Payload | `{ dealId: number, cards: CardView[] }` with all 16 opening hand slots, ordered by `seatId` and then `handSlotId`. Only the recipient's bottom-row slots `2` and `4` have `faceUp: true` and `cardId`; all other cards have `faceUp: false` and omit `cardId`. |
+| Preconditions | Four connected players are seated, each is ready for a deal, and the fourth `playerReady` has been sent. |
+| Server effects | Deal under [setup rules](Game%20Rules.md#setup-and-memorization). Reset every player's `isReady`, `calledCambio`, and `drawnCardRevealed` to false and `score` to 0. Clear the discard pile and its match status, pending draws, turn/step, power/stage, match, Cambio caller, grace deadline, saved result, matching attempts and winners. Preserve player identities, seats, connections and configured grace duration. Set `phase` to `"memorization"` once all four hands are complete. |
+| Resulting events | Send after the fourth initial or rematch `playerReady`. All recipients get the same strictly increasing positive integer `dealId`. Ignore repeated or older deals, even after cancellation. Clients clear any previous scoreboard and ready marks, display the dealt cards, and wait for four new `ready` requests. No separate `gameState` event is sent. Earlier lobby events supplied player identities and seats. |
 | Ack | None. |
 | Errors | None. |
 
@@ -732,7 +732,7 @@ See [Cambio, final grace, and scoring](Game%20Rules.md#cambio-final-grace-and-sc
 | Payload | `{ winners: string[] }`, identical to the ordered `winners` array in `roundOver`. |
 | Preconditions | `phase === "roundOver"` and the final hands and scores are already available to every player. |
 | Server effects | None; scoring and winner selection happened before `roundOver`. |
-| Resulting events | Clients announce the winner or joint winners. The one-round game remains terminal; no restart or new deal event follows. |
+| Resulting events | Clients announce the winner or joint winners. The results remain visible until a new `dealComplete` after four connected players ready again. |
 | Ack | None. |
 | Errors | None. |
 

@@ -17,8 +17,8 @@ export function resizeMatchHand(state, playerIndex, count) {
   player.hand = Array.from({ length: count }, (_, index) => ({ handSlotId: index + 1, card: state.deck.cards.pop() }));
 }
 
-export async function matchRoom(t) {
-  const room = await activeHarness(t, { random: () => 0 });
+export async function matchRoom(t, options = {}) {
+  const room = await activeHarness(t, { random: () => 0, ...options });
   const state = room.gameState;
   const index = state.deck.cards.findIndex(card => card.rank === 5 && card.suit === 'hearts');
   state.discardPile.cards.push(...state.deck.cards.splice(index, 1));
@@ -30,6 +30,37 @@ export async function matchRoom(t) {
   const recipients = [...room.clients, observer];
   const { records, clear } = recordEvents(t, recipients);
   return { ...room, observer, recipients, records, clear };
+}
+
+// Resolve the last turn through the socket, controlling only the completion timer.
+export async function timedFinalRoom(t) {
+  const timers = [];
+  const room = await matchRoom(t, {
+    schedule(callback, delay) {
+      const timer = { callback, delay, cancelled: false };
+      timers.push(timer);
+      return () => { timer.cancelled = true; };
+    },
+  });
+  let now = 5000;
+  t.mock.method(Date, 'now', () => now);
+  const state = room.gameState;
+  state.finalMatchGraceMs = 2750;
+  state.phase = 'finalRound';
+  state.cambioCalledBy = state.players[1].id;
+  state.players[1].calledCambio = true;
+  await sendMatchAction(room, 0, 'drawCard', { source: 'discard' });
+  await sendMatchAction(room, 0, 'swapDrawnCard', matchTarget(room, 0));
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].delay, 2750);
+  for (const record of room.records.slice(0, 4)) {
+    assert.deepEqual(record.map(item => item.event), [
+      'cardDrawn', 'discardPileUpdated', 'cardSwapped', 'discardPileUpdated', 'finalMatchGraceStarted',
+    ]);
+  }
+  assert.deepEqual(room.records[4], []);
+  room.clear();
+  return { ...room, timers, setElapsed(ms) { now = 5000 + ms; } };
 }
 
 // Hold the server clock still while real socket commands cross the deadline.

@@ -15,7 +15,7 @@ Manual scenarios below require human validation; non-browser checks do not estab
 ### IT-01 — Join, deal, and begin play
 
 - **Start:** An empty, undealt room. Configure a known deck and first player.
-- **Actions:** P1–P4 each send `joinRoom`; before the fourth ready mark, P1 sends `ready`, `unready`, then `ready` again. The other players send `ready`. Once dealt, all four send `ready` again.
+- **Actions:** P1–P4 each send `joinRoom`; before the fourth ready mark, P1 sends `ready`, `unready`, then `ready` again. The other players send `ready`. Once dealt, all four send `ready` with the current `dealId`.
 - **Expected:** Lobby updates precede successful join acknowledgements. Filling the fourth seat alone does not deal. Ready and Unready update only the appropriate marks. Acknowledge after all resulting events. Duplicate marks succeed without another broadcast. The fourth lobby ready notice precedes one private deal per player, in seat/slot order, resetting readiness. Only each recipient's bottom two opening faces are exposed. Four new memorization confirmations then produce one first-turn notice for the chosen starter, entering active play awaiting a draw; no `gameState` is emitted.
 - **Contract:** [Connection and lobby](Events%20Contract.md#connection--lobby-events) and [setup and deal](Events%20Contract.md#setup--deal-events).
 
@@ -90,7 +90,7 @@ Manual scenarios below require human validation; non-browser checks do not estab
 
 - **Start:** An active turn with known hands, deck order, and first player. Use a known scoring fixture, including a red queen or king and a joker, whose expected scores and winner are calculated before the test.
 - **Actions:** The current player calls Cambio before finishing their turn. Complete that turn, then complete one turn for each other player in clockwise order. Advance the controlled clock past the grace deadline without a pending gift.
-- **Expected:** Cambio is announced immediately without clearing the current turn or pending work. Completing it starts the other three players' final turns clockwise; the caller gets none. After the third, the configured final grace (1000 ms by default) starts instead of another turn notice. At expiry, fully revealed hands, scores, and seat-ordered winners arrive in `roundOver`, followed by identical winner IDs in `gameOver`. Turn/pending state clears and the result is terminal.
+- **Expected:** Cambio is announced immediately without clearing the current turn or pending work. Completing it starts the other three players' final turns clockwise; the caller gets none. After the third, the configured final grace (1000 ms by default) starts instead of another turn notice. At expiry, fully revealed hands, scores, and seat-ordered winners arrive in `roundOver`, followed by identical winner IDs in `gameOver`. Turn and pending state clear. Ready and unready during results, checking the seat marks and count while the final hands remain visible. Ready all four and verify one private deal per player, reset scores and a separate memorization step before play resumes.
 - **Contract:** [Cambio and endgame](Events%20Contract.md#cambio--endgame-events) and [shared GameStateView](Events%20Contract.md#server-to-frontend).
 
 ### IT-11 — Accepted match settles after the grace deadline
@@ -106,6 +106,13 @@ Manual scenarios below require human validation; non-browser checks do not estab
 - **Actions:** Disconnect P2. Have a replacement socket join the vacant seat, then ready the connected players for a fresh deal.
 - **Expected:** Survivors receive departure before abort, identifying P2 and reason `PLAYER_DISCONNECTED`. The reset lobby preserves survivor seats and clears readiness; hands, piles, turn, pending state, and prior result are cleared. Replacement joins as a new unready player, and ordinary four-player readiness produces a fresh deal. No `gameState` is needed.
 - **Contract:** [Connection and lobby](Events%20Contract.md#connection--lobby-events) and [setup and deal](Events%20Contract.md#setup--deal-events).
+
+### Results, rematches and replacements
+
+- Complete two consecutive games with four clients. Repeat with a replacement. Verify totals by hand, including negative scores, ties, empty and eight-card hands. Compare each winning hand with its original seat.
+- Delay the fourth Ready acknowledgement until after the new deal. Repeat the original request, deliver a duplicate deal and retry an earlier memorization confirmation. Verify one fresh deal, no reopened faces and no first turn before four current confirmations.
+- Disconnect just before scoring and verify an abort. Disconnect a ready winner after scoring and verify their historical name, cards and rank remain visible. Other ready marks survive. The replacement receives only current membership, starts unready and sees only their own two opening faces after the next deal.
+- Check that an old timer cannot finish the next game, and that a late gameplay command cannot change the completed result. Empty the table and seat four new players without retaining scores or cards.
 
 ### Power activation and skip variants
 

@@ -14,7 +14,7 @@ const commands = socket => socket.emissions.filter(item => item.event !== 'joinR
 function activate(socket, localId = 'p1') {
   socket.receive('playerJoined', { players });
   socket.emissions.find(item => item.event === 'joinRoom').ack({ ok: true, playerId: localId, seatId: Number(localId.slice(1)) });
-  socket.receive('dealComplete', { cards });
+  socket.receive('dealComplete', { dealId: 1, cards });
   socket.receive('turnChanged', { playerId: 'p1' });
   socket.receive('discardPileUpdated', { top: { cardId: 4 } });
   socket.receive('turnChanged', { playerId: 'p1' });
@@ -94,7 +94,7 @@ it.each(['abort', 'deal', 'disconnect', 'unmount'])('cancels final matching on %
   expect(vi.getTimerCount()).toBe(1);
   act(() => {
     if (reason === 'abort') socket.receive('gameAborted', { lobby: { players } });
-    if (reason === 'deal') socket.receive('dealComplete', { cards });
+    if (reason === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     if (reason === 'disconnect') socket.disconnect();
     if (reason === 'unmount') unmount();
     socket.receive('finalMatchGraceStarted', { durationMs: 2750 });
@@ -319,7 +319,7 @@ it.each(['abort', 'deal', 'loss'])('cleans requests, reveals, timers, and late c
   expect(vi.getTimerCount()).toBe(3);
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else socket.disconnect();
     old.chooseCardToGive(ref('p1')); old.attemptMatch(ref('p3'));
     socket.accept();

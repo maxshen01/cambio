@@ -29,7 +29,7 @@ function selectGameContext(state) {
   const localPlayer = state.players.find(player => player.playerId === playerId);
   const isConnected = state.connection === 'connected';
   const hasJoined = Boolean(state.identity && localPlayer);
-  const allReady = state.players.filter(player => player.isReady).length === 4;
+  const readyCount = state.players.filter(player => player.connected && player.isReady).length;
   const isPending = state.joinPending || state.readyPending || state.pendingRequest !== null;
 
   const isPlaying = isConnected && hasJoined && isPlayingStage(state);
@@ -45,7 +45,7 @@ function selectGameContext(state) {
     && state.drawnCard?.playerId !== playerId;
 
   return {
-    localPlayer, isConnected, hasJoined, allReady, isPending,
+    localPlayer, isConnected, hasJoined, readyCount, allReady: readyCount === 4, isPending,
     isPlaying, hasMyDrawnCard, ownsUnresolvedTurn, turnAvailable, localGift, isReplacing, isMatching,
   };
 }
@@ -61,9 +61,13 @@ function selectGameView(state, context) {
     joined: context.hasJoined,
     isPlaying: context.isPlaying,
     allReady: context.allReady,
+    readyCount: context.readyCount,
     connectionStatus: selectConnectionStatus(state, context.hasJoined),
 
+    completedResult: state.completedResult,
+    scoreboard: selectScoreboard(state.completedResult),
     players: state.players,
+    boardSeats: selectBoardSeats(state),
     cards: state.cards,
     turnPlayerId: state.turnPlayerId,
     drawnCard: state.drawnCard,
@@ -78,6 +82,43 @@ function selectGameView(state, context) {
   };
 }
 
+/** Hands belong to the original participants. Only readiness follows the current seat occupant.
+ * @param {GameClientState} state */
+function selectBoardSeats(state) {
+  if (!state.completedResult) {
+    return state.players.map(player => ({ player, occupant: player }));
+  }
+  return state.completedResult.players.map(({ summary }) => ({
+    player: summary,
+    occupant: state.players.find(player => player.seatId === summary.seatId),
+  }));
+}
+
+/** Rank a copy for display. Only the server decides who won.
+ * @param {GameClientState['completedResult']} result */
+function selectScoreboard(result) {
+  if (!result) return null;
+  const totals = Object.fromEntries(result.scores.map(entry => [entry.playerId, entry]));
+  const standings = result.players.map(({ summary, hand }) => {
+    const { playerId, displayName, seatId } = summary;
+    const { score, cardCount } = totals[playerId];
+    return { playerId, displayName, seatId, hand, score, cardCount, winner: result.winners.includes(playerId) };
+  }).sort((a, b) => a.score - b.score || a.cardCount - b.cardCount || a.seatId - b.seatId);
+
+  let place = 0;
+  const rows = standings.map((entry, index) => {
+    const previous = standings[index - 1];
+    if (!previous || previous.score !== entry.score || previous.cardCount !== entry.cardCount) place = index + 1;
+    return { ...entry, place };
+  });
+  const winners = rows.filter(row => row.winner);
+  const names = new Intl.ListFormat('en').format(winners.map(row => row.displayName));
+  return {
+    rows, winners, announcement: winners.length === 1 ? `${names} wins!` : `${names} share the win!`,
+    caller: rows.find(row => row.playerId === result.cambioCalledBy)?.displayName,
+  };
+}
+
 /** @param {GameClientState} state @param {boolean} joined */
 function selectConnectionStatus(state, joined) {
   if (state.connection === 'lost') {
@@ -86,7 +127,7 @@ function selectConnectionStatus(state, joined) {
   }
   if (state.connection === 'failed') return 'Connection failed';
   if (state.connection === 'connecting') return 'Connecting to server\u2026';
-  if (!joined && (state.joinPending || state.identity)) return 'Joining lobby\u2026';
+  if (!joined && (state.joinPending || state.identity)) return 'Joining table\u2026';
   return 'Connected';
 }
 
@@ -161,10 +202,9 @@ function selectLobbyPermissions(state, context) {
 /** @param {GameClientState} state @param {GameContext} context */
 function canToggleReady(state, context) {
   if (!context.isConnected || !context.hasJoined || context.isPending) return false;
-  if (isPlayingStage(state)) return false;
-  if (!context.localPlayer?.isReady) return true;
-  // Only a lobby player can undo readiness before the last confirmation.
-  return state.stage === 'lobby' && !context.allReady;
+  if (!context.localPlayer?.connected || context.allReady) return false;
+  if (state.stage === 'memorization') return !context.localPlayer.isReady;
+  return state.stage === 'waitingForPlayers' || state.stage === 'roundOver';
 }
 
 /** @param {GameClientState} state @param {GameContext} context */

@@ -53,7 +53,7 @@ test('only a seated turn holder may call', () => {
 });
 
 test('a declaration requires an unresolved active turn', () => {
-  for (const phase of ['lobby', 'memorization', 'finalRound', 'roundOver', 'gameAborted']) {
+  for (const phase of ['waitingForPlayers', 'memorization', 'finalRound', 'roundOver', 'gameAborted']) {
     const state = activeGame();
     state.phase = phase;
     rejectsUnchanged(state, () => callCambio(state, 'p1'), 'CAMBIO_NOT_AVAILABLE');

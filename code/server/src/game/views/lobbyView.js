@@ -8,17 +8,16 @@ import { playersInSeatOrder } from '../seats.js';
 export function toLobbyView(state) {
   const orderedPlayers = playersInSeatOrder(state.players);
 
-  const publicPlayers = orderedPlayers.map(player => {
-    return {
-      playerId: player.id,
-      displayName: player.displayName,
-      seatId: player.seatId,
-      connected: player.connected,
-      isReady: player.isReady,
-    };
-  });
+  return { players: orderedPlayers.map(toPlayerSummary) };
+}
 
+/** @param {import('../types.js').Player} player */
+export function toPlayerSummary(player) {
   return {
-    players: publicPlayers,
+    playerId: player.id,
+    displayName: player.displayName,
+    seatId: player.seatId,
+    connected: player.connected,
+    isReady: player.isReady,
   };
 }

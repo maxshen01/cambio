@@ -27,7 +27,7 @@ it('retries the same real socket after the backend becomes available and require
     await user.click(ui.getByRole('button', { name: 'Retry connection' }));
     await waitFor(() => expect(ui.getByRole('status')).toHaveTextContent('Connected'));
     expect(ui.getByRole('textbox')).toHaveValue('Alice');
-    await user.click(ui.getByRole('button', { name: 'Join lobby' }));
+    await user.click(ui.getByRole('button', { name: 'Join table' }));
     await waitFor(() => expect(ui.queryByRole('dialog')).not.toBeInTheDocument());
     await new Promise(resolve => server.io.close(resolve));
     await waitFor(() => expect(ui.getByRole('button', { name: 'Reload to rejoin' })).toBeEnabled());

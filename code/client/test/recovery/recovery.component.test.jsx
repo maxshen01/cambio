@@ -64,7 +64,7 @@ it('shows initial failure and retries once with the same name and socket', async
   expect(screen.queryByRole('button', { name: 'Retry connection' })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox')).toHaveValue('Alice');
   act(() => { socket.connected = true; socket.receive('connect'); });
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   expect(socket.emissions[0].payload).toEqual({ displayName: 'Alice' });
 });
 
@@ -97,7 +97,7 @@ it('cleans StrictMode listeners and invalidates an acknowledgement after unmount
   const view = render(<StrictMode><App socket={socket} /></StrictMode>);
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(1);
   await user.type(screen.getByRole('textbox'), 'Alice');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   const ack = socket.emissions[0].ack;
   view.unmount();
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
@@ -112,7 +112,7 @@ it('clears a departed browser’s identity and seats and requires a reload', asy
   const socket = new FakeSocket();
   const view = render(<App socket={socket} />);
   await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 }));
   act(() => socket.receive('playerJoined', { players: [player(1, 'p1', 'Alice')] }));
 
@@ -120,16 +120,16 @@ it('clears a departed browser’s identity and seats and requires a reload', asy
   expect(screen.getByRole('button', { name: 'Ready Up' })).toBeDisabled();
   act(() => socket.disconnect());
   act(() => socket.receive('playerReady', { playerId: 'p1' }));
-  expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Join the table' })).toBeInTheDocument();
   expect(within(screen.getByRole('dialog')).getByRole('alert'))
     .toHaveTextContent('Connection lost. Reload to rejoin.');
   expect(screen.getByRole('textbox', { name: /name/i })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Join lobby' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Join table' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Ready Up', hidden: true })).toBeDisabled();
   expect(screen.getAllByText('Empty')).toHaveLength(4);
 
   act(() => socket.connect());
-  expect(screen.getByRole('button', { name: 'Join lobby' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Join table' })).toBeDisabled();
   expect(within(screen.getByRole('dialog')).getByRole('alert'))
     .toHaveTextContent('Connection lost. Reload to rejoin.');
 
@@ -142,16 +142,16 @@ it('ignores an old join acknowledgement and events after disconnect', async () =
   const socket = new FakeSocket();
   render(<App socket={socket} />);
   await user.type(screen.getByRole('textbox', { name: /name/i }), 'Alice');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
 
   act(() => socket.disconnect());
   act(() => socket.emissions[0].ack({ ok: true, playerId: 'old', seatId: 1 }));
   act(() => socket.receive('playerJoined', { players: [player(1, 'old', 'Alice')] }));
   act(() => socket.reject({ code: 'INVALID_NAME', message: 'Old error' }));
 
-  expect(screen.getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Join the table' })).toBeInTheDocument();
   expect(within(screen.getByRole('dialog')).getByRole('alert'))
     .toHaveTextContent('Connection lost. Reload to rejoin.');
   expect(screen.getAllByText('Empty')).toHaveLength(4);
-  expect(screen.getByRole('button', { name: 'Join lobby' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Join table' })).toBeDisabled();
 });

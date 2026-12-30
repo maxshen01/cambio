@@ -11,7 +11,7 @@ export function JoinDialog({ connectionStatus, connectionLost, error, canJoin, c
   return (
     <div className="join-overlay">
       <section className="join-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title" onKeyDown={keepDialogFocus}>
-        <h2 id="join-title">Join the lobby</h2>
+        <h2 id="join-title">Join the table</h2>
         <p className="connection-status" role="status">{connectionStatus}</p>
         <JoinForm connected={canJoin} connectionLost={connectionLost} onJoin={onJoin} onNameChange={onNameChange} />
         {error && <p className="join-dialog__error" role="alert">{error.message}</p>}

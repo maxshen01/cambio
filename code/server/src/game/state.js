@@ -16,11 +16,12 @@ export function createGameState(finalMatchGraceMs = DEFAULT_FINAL_MATCH_GRACE_MS
     pendingPower: null,
     pendingMatch: null,
     matchAttemptedBy: new Set(),
-    phase: 'lobby',
+    phase: 'waitingForPlayers',
     cambioCalledBy: null,
     finalMatchGraceMs,
     finalMatchGraceDeadline: null,
     winners: [],
+    completedResult: null,
   };
 }
 

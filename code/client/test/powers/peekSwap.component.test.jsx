@@ -12,7 +12,7 @@ async function board(power = 'twoPeekSwap') {
   const view = render(<StrictMode><App socket={socket} /></StrictMode>);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Player');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => offerPower(socket, 'p1', power));
   await screen.findByRole('img', { name: /Drawn card for Player 1/ });
   await user.click(screen.getByRole('button', { name: 'Use', exact: true }));

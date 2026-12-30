@@ -23,7 +23,7 @@ it('IT-12 returns survivors to the lobby and plays again after replacement and a
     views.push(render(<App socket={socket} />));
     await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
     await user.type(query(index).getByRole('textbox'), name);
-    await user.click(query(index).getByRole('button', { name: 'Join lobby' }));
+    await user.click(query(index).getByRole('button', { name: 'Join table' }));
     await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
   }
   async function startRound(indices) {

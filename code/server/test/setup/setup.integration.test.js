@@ -13,7 +13,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
   const { records, clear } = recordEvents(t, recipients);
   for (const [index, client] of clients.entries()) {
     const turns = index === 3 ? clients.map(recipient => nextEvent(recipient, 'turnChanged')) : [];
-    await confirmReady(client, clients, index === 3 ? 'turnChanged' : undefined);
+    await confirmReady(client, clients, index === 3 ? 'turnChanged' : undefined, { dealId: room.dealId });
     await Promise.all(turns);
     await drain(client);
     assert.equal(gameState.phase, index === 3 ? 'active' : 'memorization');
@@ -21,7 +21,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
     if (index === 0) {
       const before = structuredClone(gameState);
       const lengths = records.map(record => record.length);
-      await accepted(client, 'ready', {});
+      await accepted(client, 'ready', { dealId: room.dealId });
       await drain(client);
       assert.deepEqual(records.map(record => record.length), lengths);
       assert.deepEqual(gameState, before);
@@ -43,7 +43,7 @@ test('fourth memorization notice precedes exactly one first turn without observe
 
 for (const readyCount of [0, 3]) {
   test(`departure after ${readyCount} memorization confirmations clears the deal and permits replacement-seat redealing`, async t => {
-    const { clients, connect, gameState, drain, disconnect } = await dealtHarness(t);
+    const { clients, connect, gameState, drain, disconnect, dealId } = await dealtHarness(t);
     const outsider = await connect();
     const unexpected = [];
     const departures = [];
@@ -54,7 +54,7 @@ for (const readyCount of [0, 3]) {
     }
     outsider.on('dealComplete', () => unexpected.push('outsider deal'));
     outsider.on('playerDisconnected', () => unexpected.push('outsider departure'));
-    for (const client of clients.slice(0, readyCount)) await confirmReady(client, clients);
+    for (const client of clients.slice(0, readyCount)) await confirmReady(client, clients, undefined, { dealId });
     const before = structuredClone(gameState);
     await disconnect(outsider);
     assert.deepEqual(gameState, before);
@@ -156,7 +156,8 @@ test('fourth lobby Ready sends one recipient-private deal after the ready notice
     assert.deepEqual(sequence.at(-2)[1], { playerId: clients[3].id });
   }
   for (const [seat, payload] of deals) {
-    assert.deepEqual(Object.keys(payload), ['cards']);
+    assert.deepEqual(Object.keys(payload).sort(), ['cards', 'dealId']);
+    assert.ok(Number.isSafeInteger(payload.dealId) && payload.dealId > 0);
     assert.equal(payload.cards.length, 16);
     assert.equal(payload.cards.filter(card => card.faceUp).length, 2);
     const expected = gameState.players.flatMap(player => player.hand.map(slot => {
@@ -167,4 +168,17 @@ test('fourth lobby Ready sends one recipient-private deal after the ready notice
     }));
     assert.deepEqual(payload.cards, expected);
   }
+});
+
+test('memorization rejects invalid and stale confirmations privately', async t => {
+  const { clients, connect, drain, dealId } = await dealtHarness(t);
+  const outsider = await connect();
+  const { records } = recordEvents(t, [...clients, outsider]);
+  for (const payload of [{ dealId: 0 }, { dealId: '1' }, { dealId, extra: true }]) {
+    await rejectedCommand(clients[0], 'ready', payload, 'INVALID_GAMEPLAY_PAYLOAD');
+  }
+  await rejectedCommand(clients[0], 'ready', { dealId: dealId + 1 }, 'READY_NOT_AVAILABLE');
+  await rejectedCommand(outsider, 'ready', {}, 'NOT_IN_ROOM');
+  await drain();
+  for (const record of records) assert.deepEqual(record, []);
 });

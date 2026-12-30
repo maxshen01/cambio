@@ -12,7 +12,7 @@ function playing() {
     result.current.actions.joinLobby('Player 1');
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: 'p1', seatId: 1 });
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     socket.receive('turnChanged', { playerId: 'p1' });
   });
   return { socket, result };

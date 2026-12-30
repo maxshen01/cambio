@@ -35,8 +35,14 @@ export function useGameActions({ socket, dispatch, session }) {
   }
 
   function toggleReady() {
-    const event = control.state.stage === 'lobby' && current().view.localPlayer?.isReady ? 'unready' : 'ready';
-    submit('canReady', { action: event }, ack => socket.emit(event, {}, ack));
+    if (current().view.localPlayer?.isReady) {
+      submit('canReady', { action: 'unready' }, ack => socket.emit('unready', {}, ack));
+      return;
+    }
+    const { stage, dealId } = control.state;
+    /** @type {import('../../../shared/protocol.js').ReadyRequest} */
+    const payload = stage === 'memorization' ? { dealId } : {};
+    submit('canReady', { action: 'ready' }, ack => socket.emit('ready', payload, ack));
   }
 
   function callCambio() {

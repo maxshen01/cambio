@@ -58,7 +58,7 @@ test('each seat can start uniformly and only after four connected confirmations'
 
 test('invalid rooms reject readiness and activation without changing the declared phase', () => {
   for (const change of [
-    ...['lobby', 'active', 'finalRound', 'roundOver', 'gameAborted'].map(phase => state => { state.phase = phase; }),
+    ...['waitingForPlayers', 'active', 'finalRound', 'roundOver', 'gameAborted'].map(phase => state => { state.phase = phase; }),
     state => state.players.pop(),
     state => { state.players[0].seatId = 2; },
     state => { state.players[0].connected = false; },
@@ -87,7 +87,7 @@ test('a departure cancels memorization even when an opening hand is incomplete',
   const state = dealtRoom();
   state.players[0].hand.pop();
   assert.equal(removeLobbyPlayer(state, '2'), true);
-  assert.equal(state.phase, 'lobby');
+  assert.equal(state.phase, 'waitingForPlayers');
   assert.deepEqual(state.players.map(player => player.seatId), [1, 3, 4]);
   assert.ok(state.players.every(player => !player.hand.length && !player.isReady));
 });

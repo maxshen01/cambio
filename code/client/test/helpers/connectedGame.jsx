@@ -79,18 +79,22 @@ export async function connectedGame({
     return held;
   }
 
+  async function addPlayer(name) {
+    const index = sockets.length;
+    const socket = connectClient('http://127.0.0.1:' + httpServer.address().port, {
+      autoConnect: false, reconnection: false, forceNew: true, transports: ['websocket'],
+    });
+    sockets.push(socket);
+    views.push(render(<App socket={socket} />));
+    await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
+    fireEvent.change(query(index).getByRole('textbox'), { target: { value: name } });
+    fireEvent.click(button(index, 'Join table'));
+    await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
+    return index;
+  }
+
   try {
-    for (let index = 0; index < 4; index++) {
-      const socket = connectClient('http://127.0.0.1:' + httpServer.address().port, {
-        autoConnect: false, reconnection: false, forceNew: true, transports: ['websocket'],
-      });
-      sockets.push(socket);
-      views.push(render(<App socket={socket} />));
-      await waitFor(() => expect(query(index).getByRole('status')).toHaveTextContent('Connected'));
-      fireEvent.change(query(index).getByRole('textbox'), { target: { value: 'Player ' + (index + 1) } });
-      fireEvent.click(button(index, 'Join lobby'));
-      await waitFor(() => expect(query(index).queryByRole('dialog')).not.toBeInTheDocument());
-    }
+    for (let seat = 1; seat <= 4; seat++) await addPlayer('Player ' + seat);
     for (const index of views.keys()) fireEvent.click(button(index, 'Ready Up'));
     for (const index of views.keys()) {
       await query(index).findByRole('region', { name: 'Memorization board' });
@@ -106,7 +110,7 @@ export async function connectedGame({
     for (const index of views.keys()) fireEvent.click(button(index, 'Ready Up'));
     await expectTurn(starter);
     for (const index of views.keys()) expect(query(index).getAllByAltText(/face down/)).toHaveLength(16);
-    return { sockets, views, gameState, io, user, query, hand, button, drawPower, expectTurn, close };
+    return { sockets, views, gameState, io, user, query, hand, button, drawPower, expectTurn, addPlayer, close };
   } catch (error) {
     await close();
     throw error;

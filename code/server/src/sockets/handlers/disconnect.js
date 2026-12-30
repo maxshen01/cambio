@@ -1,4 +1,4 @@
-// Handles setup departures and ordered departure/abort notifications during live play.
+// Frees waiting and post-game seats and ordered departure/abort notifications during live play.
 import { removeLobbyPlayer } from '../../game/lobby.js';
 import { toLobbyView } from '../../game/views/lobbyView.js';
 import { PLAYER_ROOM } from '../rooms.js';
@@ -6,7 +6,7 @@ import { logSocket } from '../log.js';
 import { isLiveGame } from '../../game/recovery.js';
 import { abortGame } from '../abort.js';
 
-/** Register departure cleanup for setup and live play.
+/** Register departure cleanup for every phase.
  * @param {import('../types.js').GameServer} io
  * @param {import('../types.js').GameSocket} socket
  * @param {import('../../game/types.js').GameState} gameState

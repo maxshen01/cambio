@@ -180,7 +180,7 @@ it.each(['abort', 'deal', 'loss'])('clears matching fields and ignores late noti
   state = reduce(state, request('chooseCardToGive', ref('p1')));
   const actions = {
     abort: { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } },
-    deal: { type: 'dealReceived', cards },
+    deal: { type: 'dealReceived', dealId: 1, cards },
     loss: { type: 'connectionLost' },
   };
   state = reduce(state, actions[boundary]);
@@ -203,7 +203,7 @@ it('clears the hand-limit warning on a local winning removal and keeps reveal ID
   expect(state.handLimitWarning).toBeNull();
   const oldId = state.matchFlipId;
   state = reduce(state, { type: 'gameAborted', notice: { reason: 'SERVER_ERROR', lobby: { players } } });
-  state = reduce(state, { type: 'dealReceived', cards });
+  state = reduce(state, { type: 'dealReceived', dealId: 1, cards });
   state = reduce(state, { type: 'turnChanged', playerId: 'p1' });
   state = reduce(state, { type: 'discardPileReceived', top: { cardId: 4 } });
   state = reduce(state, flip());

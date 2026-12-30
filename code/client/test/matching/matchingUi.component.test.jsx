@@ -21,11 +21,11 @@ async function board(localId = 'p1', source = null, offer = false) {
   const socket = new FakeSocket();
   const view = render(<StrictMode><App socket={socket} /></StrictMode>);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Player' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Join lobby' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: localId, seatId: Number(localId.slice(1)) });
-    socket.receive('dealComplete', { cards });
+    socket.receive('dealComplete', { dealId: 1, cards });
     socket.receive('turnChanged', { playerId: 'p1' });
     socket.receive('discardPileUpdated', { top: { cardId: 4 } });
     socket.receive('turnChanged', { playerId: 'p1' });
@@ -212,7 +212,7 @@ it.each(['abort', 'deal', 'loss'])('clears matching instructions, faces, and fee
   act(() => socket.receive('handLimitWarning', { cardCount: 8, maxCards: 8 }));
   act(() => {
     if (boundary === 'abort') socket.receive('gameAborted', { reason: 'SERVER_ERROR', lobby: { players } });
-    else if (boundary === 'deal') socket.receive('dealComplete', { cards });
+    else if (boundary === 'deal') socket.receive('dealComplete', { dealId: 2, cards });
     else socket.disconnect();
   });
   expect(screen.queryByLabelText('Game advice')).not.toBeInTheDocument();

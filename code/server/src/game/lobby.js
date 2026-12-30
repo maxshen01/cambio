@@ -1,9 +1,9 @@
-// Membership, seat allocation, and departures during lobby and memorization setup.
+// Membership, seat allocation, and departures before deals, during memorization and after scoring.
 import { checkDisplayName, sameDisplayName } from '../../../shared/displayName.js';
 import { DomainError } from './domainError.js';
 import { resetSetup } from './state.js';
 import { createPlayer } from './player.js';
-import { isUndealtLobby, isMemorization } from './selectors.js';
+import { isWaitingForDeal, isMemorization, isRoundOver } from './selectors.js';
 import { findAvailableSeat, playersInSeatOrder } from './seats.js';
 /** @typedef {import('./types.js').GameState} GameState */
 
@@ -24,7 +24,7 @@ export function joinPlayer(state, { id, displayName }) {
     throw new DomainError('INVALID_NAME', 'That name is already taken.');
   }
 
-  if (!isUndealtLobby(state)) {
+  if (!isWaitingForDeal(state)) {
     throw new DomainError('GAME_ALREADY_STARTED', 'The game has already started.');
   }
 
@@ -39,18 +39,19 @@ export function joinPlayer(state, { id, displayName }) {
   return player;
 }
 
-/** Free a setup seat; an existing opening deal is discarded and survivors become unready.
+/** Free a seat without touching a scored game until the last occupant leaves.
  * @param {GameState} state
  * @param {string} id */
 export function removeLobbyPlayer(state, id) {
   const memorizing = isMemorization(state);
-  if (!isUndealtLobby(state) && !memorizing) {
+  if (!isWaitingForDeal(state) && !memorizing) {
     return false;
   }
 
   const index = state.players.findIndex(player => player.id === id);
   if (index === -1) return false;
   state.players.splice(index, 1);
-  if (memorizing) resetSetup(state, state.players);
+  const emptyAfterScoring = isRoundOver(state) && state.players.length === 0;
+  if (memorizing || emptyAfterScoring) resetSetup(state, state.players);
   return true;
 }

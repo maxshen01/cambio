@@ -34,10 +34,11 @@
  * @property {PendingPower | null} pendingPower Power identity and stage exist together during resolution.
  * @property {{ matcherPlayerId: string, recipientPlayerId: string, stage: 'awaitingGift' } | null} pendingMatch
  * @property {Set<string>} matchAttemptedBy Server-only accepted attempts since the most recent discard.
- * @property {'lobby' | 'memorization' | 'active' | 'finalRound' | 'roundOver' | 'gameAborted'} phase
+ * @property {'waitingForPlayers' | 'memorization' | 'active' | 'finalRound' | 'roundOver' | 'gameAborted'} phase
  * @property {string | null} cambioCalledBy
  * @property {number} finalMatchGraceMs Room duration in milliseconds.
  * @property {number | null} finalMatchGraceDeadline
  * @property {string[]} winners
+ * @property {import('../../../shared/protocol.js').RoundOverView | null} completedResult Frozen independently of live seats.
  */
 export {};

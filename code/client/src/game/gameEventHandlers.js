@@ -12,7 +12,7 @@ import { cancelAcknowledgement } from './sessionControl.js';
  */
 
 /** @param {Subscription} sub
- * @returns {import('../../../shared/protocol.js').ServerEvents & {
+ * @returns {Omit<import('../../../shared/protocol.js').ServerEvents, 'gameOver'> & {
  *   connect: () => void, connect_error: () => void, disconnect: () => void
  * }}
  */
@@ -32,6 +32,7 @@ export function createGameEventHandlers(sub) {
     turnChanged: notice => onTurn(sub, notice),
     cambioCalled: notice => onCambioCalled(sub, notice),
     finalMatchGraceStarted: ({ durationMs }) => onFinalMatchGraceStarted(sub, durationMs),
+    roundOver: result => onRoundOver(sub, result),
     cardDrawn: card => onDrawn(sub, card),
     discardPileUpdated: notice => onPile(sub, notice),
     cardSwapped: notice => onSwapped(sub, notice),
@@ -96,7 +97,7 @@ function onDisconnect(sub) {
 function onPlayers(sub, lobby) {
   if (!isCurrent(sub)) return;
   sub.dispatch({ type: 'playersReceived', players: lobby.players });
-  logClientEvent('lobby', 'received', { playerCount: lobby.players.length });
+  logClientEvent('waitingForPlayers', 'received', { playerCount: lobby.players.length });
 }
 
 /** Departure updates connections during play and cancels setup before play.
@@ -127,9 +128,11 @@ function onAbort(sub, notice) {
 function onDeal(sub, deal) {
   const { guard } = sub;
   if (!isCurrent(sub)) return;
+  const previous = guard.state;
+  sub.dispatch({ type: 'dealReceived', dealId: deal.dealId, cards: deal.cards });
+  if (previous === guard.state) return;
   clearMatchTimers(sub);
   if (!guard.state.readyPending) cancelAcknowledgement(guard);
-  sub.dispatch({ type: 'dealReceived', cards: deal.cards });
   logClientEvent('dealComplete', 'received', { cardCount: deal.cards.length });
 }
 
@@ -173,6 +176,19 @@ function onFinalMatchGraceStarted(sub, durationMs) {
     }
   }, durationMs);
   logClientEvent('finalMatchGraceStarted', 'received', { durationMs });
+}
+
+/** Final settlement can precede the giver's command acknowledgement.
+ * @param {Subscription} sub
+ * @param {import('../../../shared/protocol.js').RoundOverView} result */
+function onRoundOver(sub, result) {
+  if (!isCurrent(sub)) return;
+  const previous = sub.guard.state;
+  sub.dispatch({ type: 'roundOver', result });
+  if (sub.guard.state === previous) return;
+  clearMatchTimers(sub);
+  cancelAcknowledgement(sub.guard);
+  logClientEvent('roundOver', 'received');
 }
 
 /** @param {Subscription} sub

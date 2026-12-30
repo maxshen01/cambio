@@ -25,7 +25,7 @@ it('joins, deals, and starts the same first turn on four separate socket connect
       const view = render(<App socket={socket} />);
       views.push(view);
       await waitFor(() => expect(within(view.container).getByRole('status')).toHaveTextContent('Connected'));
-      expect(within(view.container).getByRole('dialog', { name: 'Join the lobby' })).toBeInTheDocument();
+      expect(within(view.container).getByRole('dialog', { name: 'Join the table' })).toBeInTheDocument();
 
       const user = userEvent.setup();
       await user.type(within(view.container).getByRole('textbox', { name: /name/i }), `Player ${seat}`);

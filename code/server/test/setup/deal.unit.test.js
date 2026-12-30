@@ -9,7 +9,7 @@ import { toDealView } from '../../src/game/views/dealView.js';
 
 function readyRoom() {
   const state = createGameState();
-  assert.equal(state.phase, 'lobby');
+  assert.equal(state.phase, 'waitingForPlayers');
   for (let seat = 1; seat <= 4; seat++) {
     joinPlayer(state, { id: String(seat), displayName: `Player ${seat}` }).isReady = true;
   }

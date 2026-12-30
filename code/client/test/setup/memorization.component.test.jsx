@@ -11,8 +11,8 @@ import { FakeSocket } from '../helpers/fakeSocket.js';
 const players = ['Alice', 'Bob', 'Cara', 'Dan'].map((displayName, index) => ({
   playerId: `p${index + 1}`, seatId: index + 1, displayName, connected: true, isReady: true,
 }));
-function deal(local = 'p3', face = 53) {
-  return { cards: players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({
+function deal(local = 'p3', face = 53, dealId = 1) {
+  return { dealId, cards: players.flatMap(player => [1, 2, 3, 4].map(handSlotId => ({
     playerId: player.playerId, handSlotId,
     ...(player.playerId === local && [2, 4].includes(handSlotId)
       ? { faceUp: true, cardId: handSlotId === 2 ? face : 54 } : { faceUp: false }),
@@ -30,7 +30,7 @@ async function board() {
   const view = render(<App socket={socket} />);
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox'), 'Cara');
-  await user.click(screen.getByRole('button', { name: 'Join lobby' }));
+  await user.click(screen.getByRole('button', { name: 'Join table' }));
   act(() => {
     socket.receive('playerJoined', { players });
     socket.emissions[0].ack({ ok: true, playerId: 'p3', seatId: 3 });
@@ -63,7 +63,7 @@ it('atomically replaces a deal, resets readiness and pending actions, and owns i
   act(() => socket.accept());
   expect(result.current.state.cards.every(card => !card.faceUp && !('cardId' in card))).toBe(true);
   expect(payload.cards.filter(card => card.faceUp)).toHaveLength(2);
-  act(() => socket.receive('dealComplete', deal('p3', 1)));
+  act(() => socket.receive('dealComplete', deal('p3', 1, 2)));
   expect(result.current.state.cards).toHaveLength(16);
   expect(result.current.state.cards.filter(card => card.faceUp).map(card => card.cardId)).toEqual([1, 54]);
   expect(result.current.permissions.canReady).toBe(true);
@@ -120,7 +120,7 @@ it('preserves server-projected opening views and rejects deals without four seat
     .toEqual([['p3', 2], ['p3', 4]]);
   act(() => socket.receive('playerDisconnected', { players: players.slice(1) }));
   act(() => socket.receive('dealComplete', payload));
-  expect(result.current).toMatchObject({ state: { stage: 'lobby', cards: [], readyPending: false } });
+  expect(result.current).toMatchObject({ state: { stage: 'waitingForPlayers', cards: [], readyPending: false } });
 });
 
 it('keeps faces pending and after rejection, then hides them only on the local confirmation', async () => {
@@ -128,7 +128,7 @@ it('keeps faces pending and after rejection, then hides them only on the local c
   const ready = screen.getByRole('button', { name: 'Ready Up' });
   await user.click(ready);
   await user.click(ready);
-  expect(socket.emissions.at(-1)).toEqual({ event: 'ready', payload: {}, ack: expect.any(Function) });
+  expect(socket.emissions.at(-1)).toEqual({ event: 'ready', payload: { dealId: 1 }, ack: expect.any(Function) });
   expect(socket.emissions).toHaveLength(2);
   expect(ready).toBeDisabled();
   expect(screen.getAllByRole('img', { name: /face up/ })).toHaveLength(2);
@@ -156,7 +156,7 @@ it('clears the board and pending Ready on departure and accepts a replacement de
   await user.click(screen.getByRole('button', { name: 'Ready Up' }));
   act(() => socket.receive('playerDisconnected', { players: players.filter(player => player.playerId !== 'p2')
     .map(player => ({ ...player, isReady: false })) }));
-  expect(screen.getByRole('heading', { name: 'Cambio lobby' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Waiting for players' })).toBeVisible();
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Ready Up' })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: 'Ready Up' }));
@@ -164,6 +164,10 @@ it('clears the board and pending Ready on departure and accepts a replacement de
   act(() => {
     socket.receive('playerJoined', { players });
     socket.receive('dealComplete', deal());
+  });
+  expect(screen.queryByRole('img')).toBeNull();
+  act(() => {
+    socket.receive('dealComplete', deal('p3', 53, 2));
     socket.accept();
   });
   expect(screen.getAllByRole('img')).toHaveLength(17);
@@ -185,7 +189,7 @@ it('clears private display state on loss, ignores late setup events, and cleans 
     socket.receive('playerReady', { playerId: 'p3' });
     socket.receive('playerDisconnected', { players });
   });
-  expect(result.current).toMatchObject({ state: { stage: 'lobby', cards: [], identity: null, readyPending: false }, permissions: { canReady: false } });
+  expect(result.current).toMatchObject({ state: { stage: 'waitingForPlayers', cards: [], identity: null, readyPending: false }, permissions: { canReady: false } });
   unmount();
   for (const listeners of socket.listeners.values()) expect(listeners.size).toBe(0);
   act(() => lateDeal(deal()));

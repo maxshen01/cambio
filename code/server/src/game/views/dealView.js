@@ -5,7 +5,7 @@ import { playersInSeatOrder } from '../seats.js';
 /** Build a separate public payload without copying hidden card metadata.
  * @param {GameState} state
  * @param {string} recipientId
- * @returns {import('../../../../shared/protocol.js').DealComplete}
+ * @returns {Pick<import('../../../../shared/protocol.js').DealComplete, 'cards'>}
  */
 export function toDealView(state, recipientId) {
   return {
