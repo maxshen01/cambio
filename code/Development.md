@@ -30,6 +30,12 @@ Set `FINAL_MATCH_GRACE_MS=3000` in `code/server/.env` for a three-second window.
 
 The server sends the configured duration to all players when grace begins. Automated tests create their own rooms independently of the local setting.
 
+### Development bots
+
+Set `BOT_COUNT=3` in `code/server/.env` and run `npm.cmd run dev` from `code/server` to leave one seat for a human. Restart after changing the count. Use 0 to 3 bots. Missing or blank values disable bots, and invalid values stop development startup. Ordinary `npm.cmd start` ignores this setting.
+
+Bots join automatically, ready up and confirm memorization. Play pauses on the first bot turn because bots cannot take gameplay actions yet.
+
 ### Development deck ordering
 
 For predictable manual card draws, add this to `code/server/.env` and run `npm.cmd run dev` from `code/server`:

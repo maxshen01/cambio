@@ -14,7 +14,8 @@ export async function harness(t, gameState = createGameState(), options = {}) {
     httpServer.listen(0, '127.0.0.1', resolve);
   });
 
-  const url = `http://127.0.0.1:${httpServer.address().port}`;
+  const { port } = httpServer.address();
+  const url = `http://127.0.0.1:${port}`;
   const clients = [];
 
   t.after(async () => {
@@ -54,7 +55,7 @@ export async function harness(t, gameState = createGameState(), options = {}) {
     await drain();
   }
 
-  return { connect, gameState, io, drain, disconnect };
+  return { connect, gameState, io, drain, disconnect, port };
 }
 
 // Isolated active play bypasses lobby requests while retaining real transport/membership.
