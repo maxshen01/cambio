@@ -67,6 +67,7 @@ function selectGameView(state, context) {
     completedResult: state.completedResult,
     scoreboard: selectScoreboard(state.completedResult),
     players: state.players,
+    boardSeats: selectBoardSeats(state),
     cards: state.cards,
     turnPlayerId: state.turnPlayerId,
     drawnCard: state.drawnCard,
@@ -79,6 +80,18 @@ function selectGameView(state, context) {
     ...selectPowerView(state, context),
     ...selectMatchView(state, context),
   };
+}
+
+/** Hands belong to the original participants. Only readiness follows the current seat occupant.
+ * @param {GameClientState} state */
+function selectBoardSeats(state) {
+  if (!state.completedResult) {
+    return state.players.map(player => ({ player, occupant: player }));
+  }
+  return state.completedResult.players.map(({ summary }) => ({
+    player: summary,
+    occupant: state.players.find(player => player.seatId === summary.seatId),
+  }));
 }
 
 /** Rank a copy for display. Only the server decides who won.

@@ -270,11 +270,11 @@ This index links to each event's complete definition; payloads appear only in th
 | Direction | (Client to Server) |
 | Trigger | Player submits the name form while connected to the server. |
 | Payload | `{ displayName: string }` |
-| Preconditions | A seat is vacant, `phase === "waitingForPlayers"`, and no cards are dealt. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
+| Preconditions | A seat is vacant at an undealt waiting table or during `roundOver` with a saved result. No mid-game join or resume. This includes the lobby after a prestart disconnect or aborted match. |
 | Server effects | Validate and store the normalized display name. Trim surrounding whitespace, collapse repeated ordinary spaces, and normalize to Unicode NFC. Accept 1–20 Unicode code points: the first must be a letter or number; the rest may be letters, combining marks, numbers, ordinary spaces, apostrophes (`'` and `’`), hyphens, or periods. Reject control characters, emoji, and other symbols. Names must be unique among seated players after normalization and case-insensitive comparison; a departed player's name is available again. Create a new `Player` with `connected: true` and `isReady: false`, assign the first vacant `seatId` from `1`–`4`, and insert them into `GameState.players` in seat order. Existing players keep their seats and ready marks. A disconnected player who returns joins as a new player. |
 | Resulting events | Broadcast `playerJoined` (Server to All), including to the joining socket, with the updated `LobbyView` derived from `GameState.players`. This gives the new player the existing seats and ready marks without sending `GameState` or `GameStateView`. Filling the fourth seat does not deal cards; all four seated players must be ready. |
 | Ack | Required `JoinAck` after `playerJoined`. Only the joining socket receives the identity acknowledgement. |
-| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` if the phase is not `"waitingForPlayers"` or any hand is dealt; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives a private rejection acknowledgement and causes no lobby broadcast. |
+| Errors | `ALREADY_IN_ROOM` if this socket already has a seat; `INVALID_NAME` for a non-string, invalid, overlong, or already occupied name; `GAME_ALREADY_STARTED` unless the table is waiting for an initial deal or a rematch; `ROOM_FULL` if no seat is vacant. Check in that order. A rejected join receives a private rejection acknowledgement and causes no lobby broadcast. |
 
 ### `playerJoined`
 
@@ -295,9 +295,9 @@ This index links to each event's complete definition; payloads appear only in th
 | --- | --- |
 | Direction | (Server to All) |
 | Trigger | A seated player's socket disconnects, including a server-forced disconnect when a card addition would exceed eight cards. |
-| Payload | `LobbyView` in seat order after the disconnect. Before play, the departed player is absent; during play or after `roundOver`, their summary has `connected: false` until the match is reset. |
+| Payload | `LobbyView` in seat order after the disconnect. Before play and after scoring, the departed player is absent. During live play, their summary has `connected: false` until the match is reset. |
 | Preconditions | The socket belongs to a seated player. |
-| Server effects | In an undealt lobby, free the seat and preserve the remaining players' `isReady` flags. During memorization, free the seat, discard the deal, and reset the remaining players' `isReady` flags. During `active` or `finalRound`, mark the player disconnected so `gameAborted` can reset the match. After `roundOver`, mark them disconnected, clear their ready mark and preserve the final result. |
+| Server effects | In an undealt lobby, free the seat and preserve the remaining players' `isReady` flags. During memorization, free the seat, discard the deal, and reset the remaining players' `isReady` flags. During `active` or `finalRound`, mark the player disconnected so `gameAborted` can reset the match. After `roundOver`, remove the occupant and their ready mark. Keep other ready marks and the completed result until the next deal or until the room empties. |
 | Resulting events | During play: `gameAborted` (Server to All) follows and supplies the reset lobby. Before play, clients clear any dealt cards, return to the undealt lobby, and use the supplied seats and ready marks. After `roundOver`, clients update connection indicators and preserve the final result. No separate `gameState` event is sent. |
 | Ack | None. |
 | Errors | None. |

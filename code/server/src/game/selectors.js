@@ -2,7 +2,7 @@
 import { SEATS } from "./seats.js";
 /** @typedef {import("./types.js").GameState} GameState */
 
-/** Only an undealt table accepts new players. @param {GameState} state */
+/** Initial waiting table with no hands dealt. @param {GameState} state */
 export function isWaitingForPlayers(state) {
     return (
         state.phase === "waitingForPlayers" &&
@@ -15,7 +15,7 @@ export function isRoundOver(state) {
     return state.phase === "roundOver" && state.completedResult !== null;
 }
 
-/** Both the initial table and results accept reversible ready marks.
+/** Both the initial table and results accept new occupants and reversible ready marks.
  * @param {GameState} state */
 export function isWaitingForDeal(state) {
     return isWaitingForPlayers(state) || isRoundOver(state);

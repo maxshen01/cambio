@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { timedFinalRoom, matchTarget, sendMatchAction, expectMatchError, expectPublic } from '../helpers/matchRoom.js';
-import { nextEvent } from '../helpers/socket.js';
+import { join } from '../helpers/room.js';
+import { nextEvent, recordEvents } from '../helpers/socket.js';
 
 test('idle expiry publishes the same complete result once to the four participants only', async t => {
   const room = await timedFinalRoom(t);
@@ -133,9 +134,52 @@ test('a ready player leaving after scoring keeps their final hand but loses thei
   const departure = nextEvent(clients[1], 'playerDisconnected');
   await room.disconnect(clients[0]);
   const { players } = await departure;
-  assert.equal(players[0].connected, false);
-  assert.equal(players[0].isReady, false);
+  assert.deepEqual(players.map(player => player.playerId), clients.slice(1).map(client => client.id));
   for (const index of [1, 2, 3]) await sendMatchAction(room, index, 'ready', {});
   assert.equal(gameState.phase, 'roundOver');
   assert.equal(gameState.completedResult, result);
+});
+
+test('a replacement gets only current seats and readiness when the winner leaves', async t => {
+  const room = await timedFinalRoom(t);
+  room.setElapsed(2750);
+  room.timers[0].callback();
+  await room.drain();
+  const { clients, gameState, observer } = room;
+  const result = structuredClone(gameState.completedResult);
+  assert.deepEqual(result.winners, [clients[3].id]);
+  await sendMatchAction(room, 0, 'ready', {});
+  await sendMatchAction(room, 3, 'ready', {});
+  await room.disconnect(clients[3]);
+  const { records } = recordEvents(t, [observer]);
+  const { ack, view } = await join(observer, 'Taylor', clients.slice(0, 3));
+  await room.drain();
+  assert.deepEqual(ack, { ok: true, playerId: observer.id, seatId: 4 });
+  assert.deepEqual(view, { players: [...clients.slice(0, 3), observer].map((client, index) => ({
+    playerId: client.id, seatId: index + 1, displayName: index === 3 ? 'Taylor' : 'Player ' + (index + 1),
+    connected: true, isReady: index === 0,
+  })) });
+  assert.deepEqual(records[0], [{ event: 'playerJoined', payload: view }]);
+  const replacement = gameState.players.find(player => player.id === observer.id);
+  assert.equal(replacement.score, 0);
+  assert.deepEqual(replacement.hand, []);
+  assert.deepEqual(gameState.completedResult, result);
+});
+
+test('the last departure clears results and allows a fresh group to join', async t => {
+  const room = await timedFinalRoom(t);
+  room.setElapsed(2750);
+  room.timers[0].callback();
+  await room.drain();
+  assert.ok(room.gameState.completedResult);
+  for (const client of room.clients) await room.disconnect(client);
+  assert.equal(room.gameState.phase, 'waitingForPlayers');
+  assert.equal(room.gameState.completedResult, null);
+  assert.deepEqual(room.gameState.winners, []);
+  assert.equal(room.gameState.players.length, 0);
+  assert.equal(room.gameState.finalMatchGraceMs, 2750);
+  for (let seat = 1; seat <= 4; seat++) {
+    const { ack } = await join(await room.connect(), 'Player ' + seat);
+    assert.equal(ack.seatId, seat);
+  }
 });

@@ -68,8 +68,9 @@ export function GameBoard(props) {
         </> : <p role="status">Loading cards…</p>}
       </div>}
       <ol className="setup-players" aria-label="Players and hands">
-        {players.map(player => (
-          <PlayerHand key={player.playerId} player={player} showReadiness={!view.isPlaying && (!finished || Boolean(scoreboard))}
+        {view.boardSeats.map(({ player, occupant }) => (
+          <PlayerHand key={player.playerId} player={player} occupant={occupant}
+            showReadiness={!view.isPlaying && (!finished || Boolean(scoreboard))}
             position={getSeatPosition(player.seatId, identity.seatId)} turnPlayerId={turnPlayerId}
             slotFor={slotFor} descriptionId={descriptionId} flipped={matchFeedback?.result.whoFlipped === player.playerId} />
         ))}

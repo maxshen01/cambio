@@ -28,7 +28,7 @@ export function App({ socket }) {
         {!showJoinDialog && !view.isPlaying && error && <p className="lobby__error" role="alert">{error.message}</p>}
         {stage !== 'waitingForPlayers' && identity ? (
           <GameBoard identity={identity} view={view} permissions={permissions} actions={actions} />
-        ) : <LobbyScreen players={players} localSeatId={identity?.seatId}
+        ) : <LobbyScreen players={players} readyCount={view.readyCount} localSeatId={identity?.seatId}
           isReady={localPlayer?.isReady ?? false} canReady={canReady} onReady={toggleReady} />}
       </div>
       {showJoinDialog && <JoinDialog connectionStatus={connectionStatus} connectionLost={connectionLost}

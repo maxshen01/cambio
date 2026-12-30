@@ -158,6 +158,14 @@ input {
   transform: rotate(45deg);
 }
 
+.waiting-count {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-weight: 600;
+}
+
 .lobby__table > .ready-button {
   position: absolute;
   bottom: 23%;
@@ -593,7 +601,25 @@ input {
   min-width: 0;
 }
 
-[data-reveal="complete"] .setup-player__details { max-width: min(250px, 100%); }
+[data-reveal="complete"] .setup-player__details {
+  max-width: min(250px, 100%);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.seat__occupant {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.seat__departure {
+  flex-basis: 100%;
+  text-align: center;
+  color: #52606d;
+  font-size: 0.875rem;
+}
 [data-reveal="complete"] .setup-player--top { grid-area: 1 / 2; }
 [data-reveal="complete"] .setup-player--left { grid-area: 2 / 1; }
 [data-reveal="complete"] .setup-player--right { grid-area: 2 / 3; }

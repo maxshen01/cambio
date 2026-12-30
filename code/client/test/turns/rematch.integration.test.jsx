@@ -68,3 +68,46 @@ it('readies, withdraws and plays again twice with separate private deals and mem
     await game.close();
   }
 }, 30000);
+
+it('keeps original hands on three boards while a new occupant readies from the waiting table', async () => {
+  const game = await connectedGame({ draws: [1, 2, 3, 4], finalMatchGraceMs: 150 });
+  const { sockets, button, hand, query, addPlayer } = game;
+  try {
+    await finishGame(game);
+    const scores = game.views.map((_, index) => query(index).getByRole('table').textContent);
+    const faces = viewer => hand(viewer, 2).getAllByAltText(/face up/).map(card => card.src);
+    const originalHand = faces(0);
+    fireEvent.click(button(0, 'Ready Up'));
+    await query(1).findByText('1/4 ready');
+    act(() => sockets[1].disconnect());
+    await hand(0, 2).findByText('Disconnected');
+    const replacement = await addPlayer('Taylor');
+    expect(query(replacement).getByText('1/4 ready')).toBeVisible();
+    expect(query(replacement).queryByRole('table')).toBeNull();
+    expect(query(replacement).queryByRole('img')).toBeNull();
+    expect(query(replacement).queryByText('Player 2')).toBeNull();
+    fireEvent.click(button(replacement, 'Ready Up'));
+    for (const index of [0, 2, 3]) {
+      await query(index).findByText('2/4 ready');
+      expect(query(index).getByRole('table').textContent).toBe(scores[index]);
+      expect(hand(index, 2).getByText('Player 2')).toBeVisible();
+      expect(hand(index, 2).getByText('Disconnected')).toBeVisible();
+      expect(hand(index, 2).getByText('Taylor')).toBeVisible();
+      expect(hand(index, 2).getByText('Ready')).toBeInTheDocument();
+      expect(faces(index)).toEqual(originalHand);
+    }
+    for (const index of [2, 3]) fireEvent.click(button(index, 'Ready Up'));
+    const current = [0, replacement, 2, 3];
+    for (const index of current) {
+      await query(index).findByRole('region', { name: 'Memorization board' });
+      await waitFor(() => expect(button(index, 'Ready Up')).toBeEnabled());
+      expect(hand(index, 2).getByText('Taylor')).toBeVisible();
+      expect(query(index).queryByText('Player 2')).toBeNull();
+      expect(query(index).getAllByAltText(/face up/)).toHaveLength(2);
+    }
+    for (const index of current) fireEvent.click(button(index, 'Ready Up'));
+    for (const index of current) await query(index).findByRole('region', { name: 'Playing board' });
+  } finally {
+    await game.close();
+  }
+}, 20000);
